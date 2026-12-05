@@ -622,7 +622,7 @@ export default function StudioPage() {
       const blob = await res.blob();
       const filename =
         res.headers.get('X-Output-Filename') ||
-        `${combinedPayload.propertyName} - Final SEO-GEO Analysis Report.pptx`;
+        `${combinedPayload.propertyName} - AI & SEO Visibility Report.pptx`;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
