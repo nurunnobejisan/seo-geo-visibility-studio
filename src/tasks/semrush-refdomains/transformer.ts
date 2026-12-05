@@ -207,10 +207,40 @@ export function transformRefDomains(
   const topNewReferringDomains = topNewPool.slice(0, 3).map((d) => d.domain);
   const topLostReferringDomains2025 = lostDomains2025.slice(0, 3).map((d) => d.domain);
 
-  const progressAnalysisText =
-    startBacklinks !== null && startRefDomains !== null
-      ? `During the optimization period, total backlinks increased from ${startBacklinks} to ${endBacklinks}, representing a gain of ${backlinksGain} backlinks. Referring domains grew from ${startRefDomains} to ${endRefDomains}, an increase of ${refDomainsGain} domains. Notably, ${highAuthorityCount20to100} referring domains have an Authority Score between 20 and 100.`
-      : `At project completion, ${propertyName} achieved ${endBacklinks} verified backlinks across ${endRefDomains} live, brand-safe referring domains (Authority Score > 6). Notably, ${highAuthorityCount20to100} referring domains have an Authority Score between 20 and 100.`;
+  const progressAnalysisText = (() => {
+    if (startBacklinks !== null && startRefDomains !== null) {
+      const blDelta = backlinksGain ?? 0;
+      const rdDelta = refDomainsGain ?? 0;
+
+      const blVerb = blDelta > 0 ? 'increased' : blDelta < 0 ? 'decreased' : 'remained stable';
+      const blChange =
+        blDelta > 0
+          ? `a gain of ${blDelta} backlinks`
+          : blDelta < 0
+            ? `a decrease of ${Math.abs(blDelta)} backlinks`
+            : 'no net change in backlinks';
+      const blSentence =
+        blDelta === 0
+          ? `During the optimization period, total backlinks ${blVerb} at ${endBacklinks}, representing ${blChange}.`
+          : `During the optimization period, total backlinks ${blVerb} from ${startBacklinks} to ${endBacklinks}, representing ${blChange}.`;
+
+      const rdVerb = rdDelta > 0 ? 'grew' : rdDelta < 0 ? 'declined' : 'remained stable';
+      const rdChange =
+        rdDelta > 0
+          ? `an increase of ${rdDelta} domains`
+          : rdDelta < 0
+            ? `a decrease of ${Math.abs(rdDelta)} domains`
+            : 'no net change in domains';
+      const rdSentence =
+        rdDelta === 0
+          ? `Referring domains ${rdVerb} at ${endRefDomains}, representing ${rdChange}.`
+          : `Referring domains ${rdVerb} from ${startRefDomains} to ${endRefDomains}, representing ${rdChange}.`;
+
+      return `${blSentence} ${rdSentence} Notably, ${highAuthorityCount20to100} referring domains have an Authority Score between 20 and 100.`;
+    }
+
+    return `At project completion, ${propertyName} achieved ${endBacklinks} verified backlinks across ${endRefDomains} live, brand-safe referring domains (Authority Score > 6). Notably, ${highAuthorityCount20to100} referring domains have an Authority Score between 20 and 100.`;
+  })();
 
   return {
     activeAndNewDomains,
