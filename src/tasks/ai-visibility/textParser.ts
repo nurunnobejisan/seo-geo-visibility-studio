@@ -151,7 +151,7 @@ export function parseAiVisibilityText(
       const dom = cleanDomain(match[1]);
       if (!dom || KNOWN_NOISE_DOMAINS.has(dom) || dom.length < 4) continue;
       const tail = line.slice(match.index + match[0].length);
-      const countMatch = tail.match(/^\s*[:\-–|()\s]*([0-9]{1,4})\b(?!\s*%)/);
+      const countMatch = tail.match(/^\.{0,3}\s*[^0-9\n]{0,10}?\b([0-9]{1,4})\b(?!\s*%)/);
       const count = countMatch ? Number(countMatch[1]) : 1;
       const existing = domainCounts.get(dom) ?? 0;
       domainCounts.set(dom, Math.max(existing, count));
@@ -174,12 +174,18 @@ export function parseAiVisibilityText(
       currentSection = 'sov';
       continue;
     }
-    if (/topic\s+visibility|guest\s+search\s+topic|topics?\s+breakdown/i.test(lower)) {
+    if (/topic\s+visibility|guest\s+search\s+topic|topics?\s+breakdown|topic\s*\/\s*prompt/i.test(lower)) {
       currentSection = 'topics';
       continue;
     }
 
+    const topicRowMatch =
+      currentSection === 'topics'
+        ? line.match(/^([A-Za-z][A-Za-z0-9&/'\-,\s]{4,60}?)\s+(?:\d{1,2}\s+)?([0-9]{1,3}(?:\.[0-9]+)?)\s*%/)
+        : null;
+
     const pctMatch =
+      topicRowMatch ??
       line.match(/^([A-Za-z0-9&/'\-.,\s]{4,70}?)\s*[:\-–|\t]+\s*([0-9]{1,3}(?:\.[0-9]+)?)\s*%$/) ??
       line.match(/^([A-Za-z0-9&/'\-.,\s]{4,70}?)\s+([0-9]{1,3}(?:\.[0-9]+)?)\s*%$/);
 

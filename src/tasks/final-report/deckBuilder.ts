@@ -898,10 +898,29 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
         ]);
       });
     } else {
+      const score = payload.aiVisibility.visibilityScorePct;
+      const meetsOverall = score >= 30;
       topicRows.push([
-        { text: 'No topic visibility rows uploaded', options: { fill: { color: 'FFFFFF' }, fontSize: 9.2, color: '64748B', fontFace: 'Arial' } },
-        { text: '—', options: { fill: { color: 'FFFFFF' }, fontSize: 9.2, color: '64748B', fontFace: 'Arial', align: 'center' } },
-        { text: '—', options: { fill: { color: 'FFFFFF' }, fontSize: 9.2, color: '64748B', fontFace: 'Arial', align: 'center' } },
+        {
+          text: 'Overall AI Visibility Benchmark (>30% Target)',
+          options: { fill: { color: 'FFFFFF' }, bold: true, fontSize: 9.2, color: DARK_TEXT, fontFace: 'Arial' },
+        },
+        {
+          text: `${score.toFixed(1)}%`,
+          options: { fill: { color: 'FFFFFF' }, bold: true, fontSize: 9.2, color: meetsOverall ? '15803D' : PURPLE_PRIMARY, fontFace: 'Arial', align: 'center' },
+        },
+        {
+          text: meetsOverall ? 'Meets Target' : 'Below 30%',
+          options: { fill: { color: meetsOverall ? 'DCFCE7' : 'FEF2F2' }, bold: true, fontSize: 8.5, color: meetsOverall ? '15803D' : 'B91C1C', fontFace: 'Arial', align: 'center' },
+        },
+      ]);
+      topicRows.push([
+        {
+          text: 'Upload a Semrush Topic / Prompt export or screenshot in Step 03 for full per-topic breakdown.',
+          options: { fill: { color: 'F8FAFC' }, italic: true, fontSize: 8.8, color: '64748B', fontFace: 'Arial' },
+        },
+        { text: '—', options: { fill: { color: 'F8FAFC' }, fontSize: 9, color: '64748B', fontFace: 'Arial', align: 'center' } },
+        { text: 'Pending', options: { fill: { color: 'F8FAFC' }, fontSize: 8.5, color: '64748B', fontFace: 'Arial', align: 'center' } },
       ]);
     }
 

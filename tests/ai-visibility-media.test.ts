@@ -172,4 +172,16 @@ describe('Step 3: PDF & Screenshot OCR AI Visibility Ingestion', () => {
     expect(partial.brandMentions).toBe(127);
     expect(partial.pagesCited).toBe(3);
   });
+
+  it('extracts ellipsis-truncated Semrush cited domain counts (hotels.co.. 84)', () => {
+    const { partial } = parseAiVisibilityText(
+      `Top 10 Cited Domains\nhotels.co... 84 3.4%\nihg.co... 63 2.5%\nchoicehotels.co... 49 2%`,
+      'The Curtis Denver'
+    );
+    expect(partial.top10CitedDomains).toEqual([
+      { domain: 'hotels.co', citations: 84 },
+      { domain: 'ihg.co', citations: 63 },
+      { domain: 'choicehotels.co', citations: 49 },
+    ]);
+  });
 });

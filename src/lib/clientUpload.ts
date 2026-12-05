@@ -49,6 +49,7 @@ export interface ExtractedSlideImage {
 
 export type SemrushBandKind =
   | 'noise'
+  | 'fragment'
   | 'slide4_full'
   | 'slide4_kpis'
   | 'slide4_platforms'
@@ -58,7 +59,9 @@ export type SemrushBandKind =
 
 /**
  * Classifies a cropped PDF section or screenshot based on its OCR/text contents.
- * Explicitly identifies and drops Semrush "What To Do Next" / "PR & Listings" cards.
+ * Explicitly identifies and drops Semrush "What To Do Next" / "PR & Listings" cards,
+ * prioritizes Platform Visibility for Slide 4, and prevents clipped bottom fragments
+ * from polluting Slide 5 automatically.
  */
 export function classifySemrushBandKind(text: string): SemrushBandKind {
   const clean = text.trim();
@@ -70,32 +73,39 @@ export function classifySemrushBandKind(text: string): SemrushBandKind {
     );
 
   const hasKpis =
-    /ai\s+visibil|brand\s+reputat|brand\s+sentiment|website\s+citatio|pages\s+cited|brand\s+mentions/i.test(
+    /ai\s+visibil|brand\s+reputat|brand\s+sentiment|website\s+citatio|pages\s+cited|brand\s+mentions|\bai\s+mentions\b/i.test(
       clean
     );
-  const hasPlatforms = /platform\s+visibil|\bplatforms\b.*\bmentions\b/i.test(clean);
-  const hasSovOrCited =
+  const hasPlatforms =
+    /platform\s+visibil|\bplatfor[a-z.]*\b.*\bmentions\b|\byour\s+brand\b.*\bmentions\b/i.test(
+      clean
+    );
+  const hasSovHeader =
     /share\s+of\s+voice|top\s*10\s*cited|cited\s+domains|cited\s+websites/i.test(clean);
+  const hasSovFooterOnly =
+    !hasSovHeader && /compare\s+competitors|explore\s+cited\s+websites/i.test(clean);
   const hasTopics =
     /topic\s*\/\s*prompt|\bavg\.?\s*pos\b|\brec\s*%\b|\bengines\b|\bprompts\b.*\bvisibil/i.test(
       clean
     );
 
-  // If this band is only Action Plan / PR recommendations (without real KPIs/Charts/SOV/Topics), drop it
-  if (isActionPlanOrPr && !hasPlatforms && !hasSovOrCited && !hasTopics) {
-    // Unless KPIs somehow share the same band without a blank gutter above them
+  if (isActionPlanOrPr && !hasPlatforms && !hasSovHeader && !hasTopics) {
     if (!hasKpis) return 'noise';
   }
 
+  // Always lock KPI + Platform Visibility cards to Slide 4 first
   if (hasKpis && hasPlatforms) return 'slide4_full';
-  if (hasPlatforms && !hasSovOrCited && !hasTopics) return 'slide4_platforms';
+  if (hasPlatforms && !hasSovHeader && !hasTopics) return 'slide4_platforms';
   if (hasKpis && !hasPlatforms && !hasTopics) return 'slide4_kpis';
-  if (hasSovOrCited && !hasPlatforms && !hasKpis) return 'slide5_sov_cited';
-  if (hasTopics && !hasPlatforms && !hasKpis && !hasSovOrCited) return 'slide6_topics';
+  if (hasPlatforms) return 'slide4_platforms';
 
-  if (hasSovOrCited) return 'slide5_sov_cited';
+  // Only route complete Share of Voice / Top 10 Cited Domains cards to Slide 5
+  if (hasSovHeader && !hasTopics) return 'slide5_sov_cited';
+  if (hasSovFooterOnly) return 'fragment';
+
+  // Route complete Topic tables to Slide 6
   if (hasTopics) return 'slide6_topics';
-  if (hasKpis || hasPlatforms) return 'slide4_full';
+  if (hasSovHeader) return 'slide5_sov_cited';
 
   return 'unknown';
 }
@@ -489,14 +499,30 @@ export async function extractPdfInBrowser(
       try {
         const ocrRes = await worker.recognize(ocrCanvas, {}, { text: true, blocks: true });
         const blocks = ocrRes.data.blocks ?? [];
-        if (blocks.length > 0 && rawBands.length > 0) {
-          for (const block of blocks) {
-            const midY = ((block.bbox.y0 + block.bbox.y1) / 2) / Math.max(0.01, ocrScale);
+        const lines: Array<{ text: string; bbox: { y0: number; y1: number } }> = [];
+        for (const block of blocks) {
+          const paragraphs = block.paragraphs ?? [];
+          if (paragraphs.length > 0) {
+            for (const para of paragraphs) {
+              for (const line of para.lines ?? []) {
+                if (line.text?.trim()) {
+                  lines.push({ text: line.text.trim(), bbox: line.bbox });
+                }
+              }
+            }
+          } else if (block.text?.trim()) {
+            lines.push({ text: block.text.trim(), bbox: block.bbox });
+          }
+        }
+
+        if (lines.length > 0 && rawBands.length > 0) {
+          for (const line of lines) {
+            const midY = ((line.bbox.y0 + line.bbox.y1) / 2) / Math.max(0.01, ocrScale);
             let bandIdx = rawBands.findIndex((b) => midY >= b.y0 && midY <= b.y1);
             if (bandIdx < 0) {
               bandIdx = midY > rawBands[rawBands.length - 1].y1 ? rawBands.length - 1 : 0;
             }
-            bandTexts[bandIdx] += (block.text ?? '').trim() + '\n';
+            bandTexts[bandIdx] += line.text + '\n';
           }
         } else if (ocrRes.data.text?.trim()) {
           if (bandTexts.length > 0) bandTexts[0] = ocrRes.data.text.trim();
@@ -527,6 +553,11 @@ export async function extractPdfInBrowser(
         slide5Canvases.push(band.canvas);
       } else if (kind === 'slide6_topics') {
         slide6Canvases.push(band.canvas);
+      } else if (kind === 'fragment') {
+        unknownFallbackCanvases.push({
+          label: `${file.name} (Page ${pageNum} • Partial Section)`,
+          canvas: band.canvas,
+        });
       } else {
         unknownFallbackCanvases.push({
           label: `${file.name} (Page ${pageNum})`,
