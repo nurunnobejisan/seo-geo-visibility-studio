@@ -353,20 +353,22 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
         { text: 'Property / Competitor', options: { bold: true, color: 'FFFFFF', fill: { color: '1B365D' } } },
         { text: 'Share of Voice %', options: { bold: true, color: 'FFFFFF', fill: { color: '1B365D' }, align: 'right' } },
       ],
-      ...payload.aiVisibility.shareOfVoice.map((c) => [
-        {
-          text: c.hotelName,
-          options: { bold: c.isClient, fill: { color: c.isClient ? 'EBF8FF' : 'FFFFFF' } },
-        },
-        {
-          text: `${c.sovPct.toFixed(1)}%`,
-          options: {
-            bold: c.isClient,
-            align: 'right' as const,
-            fill: { color: c.isClient ? 'EBF8FF' : 'FFFFFF' },
-          },
-        },
-      ]),
+      ...(payload.aiVisibility.shareOfVoice.length > 0
+        ? payload.aiVisibility.shareOfVoice.map((c) => [
+            {
+              text: c.hotelName,
+              options: { bold: c.isClient, fill: { color: c.isClient ? 'EBF8FF' : 'FFFFFF' } },
+            },
+            {
+              text: `${c.sovPct.toFixed(1)}%`,
+              options: {
+                bold: c.isClient,
+                align: 'right' as const,
+                fill: { color: c.isClient ? 'EBF8FF' : 'FFFFFF' },
+              },
+            },
+          ])
+        : [[{ text: 'No competitor SOV data provided' }, { text: '—', options: { align: 'right' as const } }]]),
     ],
     {
       x: 0.6,
@@ -383,10 +385,12 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
         { text: 'Top 10 Cited Domains', options: { bold: true, color: 'FFFFFF', fill: { color: '2C5282' } } },
         { text: 'Citations', options: { bold: true, color: 'FFFFFF', fill: { color: '2C5282' }, align: 'right' } },
       ],
-      ...payload.aiVisibility.top10CitedDomains.slice(0, 10).map((d) => [
-        { text: d.domain },
-        { text: String(d.citations), options: { align: 'right' as const } },
-      ]),
+      ...(payload.aiVisibility.top10CitedDomains.length > 0
+        ? payload.aiVisibility.top10CitedDomains.slice(0, 10).map((d) => [
+            { text: d.domain },
+            { text: String(d.citations), options: { align: 'right' as const } },
+          ])
+        : [[{ text: 'No cited domains extracted yet' }, { text: '—', options: { align: 'right' as const } }]]),
     ],
     {
       x: 7.1,
@@ -416,18 +420,20 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
         { text: 'Guest Search Topic', options: { bold: true, color: 'FFFFFF', fill: { color: '1B365D' } } },
         { text: 'Visibility Score (Target >30%)', options: { bold: true, color: 'FFFFFF', fill: { color: '1B365D' }, align: 'right' } },
       ],
-      ...payload.aiVisibility.topicScores.map((t, idx) => [
-        { text: t.topic, options: { fill: { color: idx % 2 === 1 ? 'F7FAFC' : 'FFFFFF' } } },
-        {
-          text: `${t.visibilityPct}%`,
-          options: {
-            align: 'right' as const,
-            bold: t.visibilityPct >= 30,
-            color: t.visibilityPct >= 30 ? '22543D' : '2D3748',
-            fill: { color: idx % 2 === 1 ? 'F7FAFC' : 'FFFFFF' },
-          },
-        },
-      ]),
+      ...(payload.aiVisibility.topicScores.length > 0
+        ? payload.aiVisibility.topicScores.map((t, idx) => [
+            { text: t.topic, options: { fill: { color: idx % 2 === 1 ? 'F7FAFC' : 'FFFFFF' } } },
+            {
+              text: `${t.visibilityPct}%`,
+              options: {
+                align: 'right' as const,
+                bold: t.visibilityPct >= 30,
+                color: t.visibilityPct >= 30 ? '22543D' : '2D3748',
+                fill: { color: idx % 2 === 1 ? 'F7FAFC' : 'FFFFFF' },
+              },
+            },
+          ])
+        : [[{ text: 'No topic visibility breakdown extracted yet' }, { text: '—', options: { align: 'right' as const } }]]),
     ],
     {
       x: 0.6,

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertCircle,
@@ -28,6 +28,7 @@ import type {
   Slide3BacklinkSummary,
 } from '@/tasks/semrush-refdomains/transformer';
 import type { AiVisibilitySummary } from '@/tasks/ai-visibility/transformer';
+import { mergeAiVisibilitySummaries } from '@/tasks/ai-visibility/merge';
 import type { FinalSeoGeoPayload } from '@/tasks/final-report/deckBuilder';
 import { StudioDropzoneCard } from '@/components/tasks/StudioDropzoneCard';
 import {
@@ -36,12 +37,26 @@ import {
 } from '@/components/tasks/AiMediaInspector';
 import { KeywordRankDistributionBar } from '@/components/charts/ReportVisualizations';
 import { InteractiveReportView } from '@/components/report/InteractiveReportView';
+import {
+  compressImageForUpload,
+  isImageFileClient,
+  parseJsonResponseSafe,
+  slimSpreadsheetIfLarge,
+} from '@/lib/clientUpload';
 
 interface TaskLogEntry {
   step: string;
   filename: string;
   timestamp: string;
   detail: string;
+}
+
+interface AiApiResponse {
+  outputFilename: string;
+  summary: AiVisibilitySummary;
+  warnings?: string[];
+  extractedTextPreview?: string;
+  fileBase64: string;
 }
 
 function downloadBase64Xlsx(base64: string, filename: string) {
@@ -71,40 +86,20 @@ function downloadCsvTemplate(filename: string, csvContent: string) {
   URL.revokeObjectURL(url);
 }
 
-function isImageUpload(file: File): boolean {
-  return (
-    file.type.startsWith('image/') ||
-    /\.(png|jpe?g|webp|gif|bmp|tiff?|avif|svg)$/i.test(file.name)
-  );
-}
-
-async function runBrowserOcrOnImages(
-  files: File[],
+async function runBrowserOcrSingleImage(
+  file: File,
   onStatus: (msg: string) => void
-): Promise<string[]> {
-  const hasImages = files.some(isImageUpload);
-  if (!hasImages) return files.map(() => '');
-
+): Promise<string> {
+  if (!isImageFileClient(file)) return '';
+  onStatus(`Scanning ${file.name} via OCR...`);
   const { createWorker } = await import('tesseract.js');
   const worker = await createWorker('eng');
-  const texts: string[] = [];
-
   try {
-    for (let i = 0; i < files.length; i++) {
-      const f = files[i];
-      if (!isImageUpload(f)) {
-        texts.push('');
-        continue;
-      }
-      onStatus(`Reading screenshot ${i + 1}/${files.length} via OCR...`);
-      const result = await worker.recognize(f);
-      texts.push(result.data.text || '');
-    }
+    const result = await worker.recognize(file);
+    return result.data.text || '';
   } finally {
     await worker.terminate();
   }
-
-  return texts;
 }
 
 export default function StudioPage() {
@@ -132,9 +127,10 @@ export default function StudioPage() {
     summary: Slide3BacklinkSummary;
   } | null>(null);
 
-  // Step 3 state (supports .xlsx, .csv, .pdf, and any screenshot/image)
+  // Step 3 state (supports multi-file accumulation: .xlsx, .csv, .pdf, and any image)
   const [aiFiles, setAiFiles] = useState<File[]>([]);
   const [aiPreviewItems, setAiPreviewItems] = useState<UploadedAiPreviewItem[]>([]);
+  const [aiPartials, setAiPartials] = useState<AiVisibilitySummary[]>([]);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiStatusText, setAiStatusText] = useState<string | null>(null);
   const [aiExtractedText, setAiExtractedText] = useState<string>('');
@@ -186,6 +182,20 @@ export default function StudioPage() {
     [activePropertyName, demoFallback, posResult, refResult, aiResult]
   );
 
+  // Sync live Studio session to localStorage whenever any Step 1–3 output updates
+  useEffect(() => {
+    if (!posResult && !refResult && !aiResult) return;
+    try {
+      const serialized = JSON.stringify(combinedPayload);
+      localStorage.setItem('sgv:studio:latest', serialized);
+      if (selectedPresetSlug !== '__custom__') {
+        localStorage.setItem(`sgv:studio:slug:${selectedPresetSlug}`, serialized);
+      }
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, [combinedPayload, posResult, refResult, aiResult, selectedPresetSlug]);
+
   function addLog(entry: TaskLogEntry) {
     setLogs((prev) => [entry, ...prev].slice(0, 12));
   }
@@ -196,6 +206,7 @@ export default function StudioPage() {
     });
     setAiFiles([]);
     setAiPreviewItems([]);
+    setAiPartials([]);
     setAiResult(null);
     setAiExtractedText('');
     setAiStatusText(null);
@@ -224,15 +235,22 @@ export default function StudioPage() {
     setError(null);
     setSuccessMsg(null);
     try {
+      const prepared = await slimSpreadsheetIfLarge(file);
       const fd = new FormData();
       fd.append('propertyName', activePropertyName);
-      fd.append('file', file);
+      fd.append('file', prepared);
       const res = await fetch('/api/tasks/semrush-positions', { method: 'POST', body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to process Organic Positions.');
+      const data = await parseJsonResponseSafe<{
+        outputFilename: string;
+        fileBase64: string;
+        summary: Slide2KeywordSummary;
+        warnings?: string[];
+      }>(res, 'Failed to process Organic Positions.');
       setPosResult(data);
       if (data.warnings?.length) setWarnings(data.warnings);
-      setSuccessMsg(`Generated "${data.outputFilename}" (${data.summary.topKeywords.length} Slide 2 picks).`);
+      setSuccessMsg(
+        `Generated "${data.outputFilename}" (${data.summary.topKeywords.length} Slide 2 picks).`
+      );
       addLog({
         step: 'Step 01 • Organic Positions',
         filename: data.outputFilename,
@@ -257,15 +275,20 @@ export default function StudioPage() {
     setError(null);
     setSuccessMsg(null);
     try {
+      const prepared = await slimSpreadsheetIfLarge(file);
       const fd = new FormData();
       fd.append('propertyName', activePropertyName);
-      fd.append('file', file);
+      fd.append('file', prepared);
       if (startBacklinks.trim()) fd.append('startBacklinks', startBacklinks.trim());
       if (startRefDomains.trim()) fd.append('startRefDomains', startRefDomains.trim());
       fd.append('lastSeenFallback', lastSeenFallback);
       const res = await fetch('/api/tasks/semrush-refdomains', { method: 'POST', body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to process Referring Domains.');
+      const data = await parseJsonResponseSafe<{
+        outputFilename: string;
+        fileBase64: string;
+        summary: Slide3BacklinkSummary;
+        warnings?: string[];
+      }>(res, 'Failed to process Referring Domains.');
       setRefResult(data);
       if (data.warnings?.length) setWarnings(data.warnings);
       setSuccessMsg(
@@ -285,59 +308,135 @@ export default function StudioPage() {
     }
   }
 
-  async function runStep3AiVisibility(files: File[]) {
+  /**
+   * Processes 1 or more files sequentially (compressing images & slimming spreadsheets)
+   * so multi-file uploads never hit Vercel's 4.5 MB limit, and optionally appends to existing Step 3 files.
+   */
+  async function processStep3Files(incomingFiles: File[], appendMode = false) {
     if (!activePropertyName.trim()) {
       setError('Please select a property in the sidebar before uploading AI Visibility files.');
       return;
     }
-    if (files.length === 0) return;
+    if (incomingFiles.length === 0) return;
 
-    aiPreviewItems.forEach((p) => {
-      if (p.previewUrl) URL.revokeObjectURL(p.previewUrl);
-    });
+    if (!appendMode) {
+      aiPreviewItems.forEach((p) => {
+        if (p.previewUrl) URL.revokeObjectURL(p.previewUrl);
+      });
+    }
 
-    const previews: UploadedAiPreviewItem[] = files.map((f) => ({
+    const newPreviews: UploadedAiPreviewItem[] = incomingFiles.map((f) => ({
       name: f.name,
       type: f.type || 'application/octet-stream',
-      previewUrl: isImageUpload(f) ? URL.createObjectURL(f) : undefined,
+      previewUrl: isImageFileClient(f) ? URL.createObjectURL(f) : undefined,
     }));
 
-    setAiFiles(files);
-    setAiPreviewItems(previews);
+    const nextFiles = appendMode ? [...aiFiles, ...incomingFiles] : incomingFiles;
+    const nextPreviews = appendMode ? [...aiPreviewItems, ...newPreviews] : newPreviews;
+
+    setAiFiles(nextFiles);
+    setAiPreviewItems(nextPreviews);
     setAiLoading(true);
-    setAiStatusText('Preparing AI Visibility upload...');
+    setAiStatusText('Preparing upload...');
     setError(null);
     setSuccessMsg(null);
 
     try {
-      const ocrTexts = await runBrowserOcrOnImages(files, (msg) => setAiStatusText(msg));
-      setAiStatusText('Extracting Slide 4–6 metrics & building Excel...');
+      const collectedPartials: AiVisibilitySummary[] = appendMode ? [...aiPartials] : [];
+      const collectedWarnings: string[] = [];
+      const collectedTexts: string[] = appendMode && aiExtractedText ? [aiExtractedText] : [];
+      let latestResponse: AiApiResponse | null = null;
 
-      const fd = new FormData();
-      fd.append('propertyName', activePropertyName);
-      files.forEach((f, idx) => {
-        fd.append('files', f);
-        fd.append('ocrText', ocrTexts[idx] ?? '');
+      for (let i = 0; i < incomingFiles.length; i++) {
+        const rawFile = incomingFiles[i];
+        const stepTag = `(${i + 1}/${incomingFiles.length})`;
+
+        // 1. Run browser OCR on original sharp image before compressing for upload
+        let ocrText = '';
+        if (isImageFileClient(rawFile)) {
+          ocrText = await runBrowserOcrSingleImage(rawFile, (m) =>
+            setAiStatusText(`${stepTag} ${m}`)
+          );
+        }
+
+        // 2. Optimize file size for Vercel 4.5 MB body limit
+        setAiStatusText(`${stepTag} Optimizing ${rawFile.name}...`);
+        let uploadFile = rawFile;
+        if (isImageFileClient(rawFile)) {
+          uploadFile = await compressImageForUpload(rawFile);
+        } else {
+          uploadFile = await slimSpreadsheetIfLarge(rawFile);
+        }
+
+        if (uploadFile.size > 4_200_000) {
+          throw new Error(
+            `"${rawFile.name}" is ${(uploadFile.size / (1024 * 1024)).toFixed(
+              1
+            )} MB, which exceeds Vercel's 4.5 MB request limit. Please upload a smaller PDF or screenshots of the key pages.`
+          );
+        }
+
+        // 3. Upload single optimized file to API
+        setAiStatusText(`${stepTag} Extracting Slides 4–6 metrics...`);
+        const fd = new FormData();
+        fd.append('propertyName', activePropertyName);
+        fd.append('files', uploadFile);
+        fd.append('ocrText', ocrText);
+
+        const res = await fetch('/api/tasks/ai-visibility', { method: 'POST', body: fd });
+        const data = await parseJsonResponseSafe<AiApiResponse>(
+          res,
+          `Failed to process "${rawFile.name}".`
+        );
+
+        latestResponse = data;
+        collectedPartials.push(data.summary);
+        if (data.warnings?.length) collectedWarnings.push(...data.warnings);
+        if (data.extractedTextPreview?.trim()) {
+          collectedTexts.push(`[${rawFile.name}]\n${data.extractedTextPreview.trim()}`);
+        }
+      }
+
+      // 4. Merge all partials across files into one unified workbook + summary
+      let finalResult = latestResponse!;
+      if (collectedPartials.length > 1) {
+        setAiStatusText('Merging all files into AI Visibility workbook...');
+        const mergedSummary = mergeAiVisibilitySummaries(
+          activePropertyName.trim(),
+          collectedPartials
+        );
+        const rebuildRes = await fetch('/api/tasks/ai-visibility', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ summary: mergedSummary }),
+        });
+        finalResult = await parseJsonResponseSafe<AiApiResponse>(
+          rebuildRes,
+          'Failed to merge AI Visibility files.'
+        );
+      }
+
+      setAiPartials(collectedPartials);
+      setAiResult({
+        outputFilename: finalResult.outputFilename,
+        fileBase64: finalResult.fileBase64,
+        summary: finalResult.summary,
       });
-
-      const res = await fetch('/api/tasks/ai-visibility', { method: 'POST', body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to process AI Visibility upload.');
-
-      setAiResult(data);
-      setAiExtractedText(data.extractedTextPreview ?? '');
-      setWarnings(data.warnings ?? []);
+      setAiExtractedText(collectedTexts.join('\n\n---\n\n'));
+      setWarnings(Array.from(new Set(collectedWarnings)));
       setSuccessMsg(
-        `Generated "${data.outputFilename}" (Visibility: ${data.summary.visibilityScorePct}%).`
+        `Generated "${finalResult.outputFilename}" from ${nextFiles.length} file(s) (Visibility: ${finalResult.summary.visibilityScorePct}%).`
       );
       addLog({
         step: 'Step 03 • AI Visibility',
-        filename: data.outputFilename,
+        filename: finalResult.outputFilename,
         timestamp: new Date().toLocaleTimeString(),
-        detail: `${files.length} file(s) • Visibility ${data.summary.visibilityScorePct}% • ${data.summary.brandMentions} mentions`,
+        detail: `${nextFiles.length} file(s) merged • Visibility ${finalResult.summary.visibilityScorePct}% • ${finalResult.summary.brandMentions} mentions`,
       });
     } catch (err) {
-      clearStep3Media();
+      if (!appendMode) {
+        clearStep3Media();
+      }
       setError(err instanceof Error ? err.message : 'Step 3 upload failed.');
     } finally {
       setAiLoading(false);
@@ -351,13 +450,12 @@ export default function StudioPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ summary: updatedSummary }),
     });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.error || 'Failed to rebuild AI Visibility workbook.');
-      return;
-    }
+    const data = await parseJsonResponseSafe<AiApiResponse>(
+      res,
+      'Failed to rebuild AI Visibility workbook.'
+    );
     setAiResult(data);
-    setSuccessMsg(`Updated "${data.outputFilename}" with your verified metrics.`);
+    setSuccessMsg(`Updated "${data.outputFilename}" with your verified Slides 4–6 metrics.`);
   }
 
   async function handleExportDeck() {
@@ -375,8 +473,15 @@ export default function StudioPage() {
         body: JSON.stringify(combinedPayload),
       });
       if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || 'Failed to generate PowerPoint presentation.');
+        const rawText = await res.text();
+        let errMsg = 'Failed to generate PowerPoint presentation.';
+        try {
+          const parsed = JSON.parse(rawText) as { error?: string };
+          if (parsed.error) errMsg = parsed.error;
+        } catch {
+          if (rawText) errMsg = rawText.slice(0, 180);
+        }
+        throw new Error(errMsg);
       }
       const blob = await res.blob();
       const filename =
@@ -598,8 +703,8 @@ export default function StudioPage() {
                   4-Step SEO &amp; GEO Source Pipeline
                 </h2>
                 <p className="mt-1 text-xs text-slate-500">
-                  Upload raw Semrush spreadsheets, AI Visibility PDFs, or screenshots (.png / .jpg /
-                  any image) to generate Excel deliverables and the 6-slide executive deck.
+                  Upload raw Semrush spreadsheets, AI Visibility PDFs, or multiple screenshots (.png
+                  / .jpg / any image) to generate Excel deliverables and the 6-slide executive deck.
                 </p>
               </div>
               <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-brand/30 bg-brand-50 px-3 py-1 text-xs font-semibold text-slate-800">
@@ -681,7 +786,7 @@ export default function StudioPage() {
               <StudioDropzoneCard
                 stepNumber="03"
                 label="AI Visibility (GEO)"
-                subtitle="Upload Excel, PDF, or screenshots (multiple PNG/JPG supported)"
+                subtitle="Upload Excel, PDF, or 2+ screenshots (auto-compressed & merged)"
                 accept=".xlsx,.xls,.csv,.pdf,image/*"
                 multiple
                 acceptLabel=".xlsx .pdf .png img"
@@ -693,7 +798,9 @@ export default function StudioPage() {
                 loading={aiLoading}
                 statusText={aiStatusText}
                 completedFilename={aiResult?.outputFilename}
-                onSelectFiles={runStep3AiVisibility}
+                onSelectFiles={(files) =>
+                  processStep3Files(files, aiFiles.length > 0)
+                }
                 onClear={clearStep3Media}
                 onDownloadOutput={
                   aiResult
@@ -703,12 +810,14 @@ export default function StudioPage() {
               />
             </div>
 
-            {/* Side-by-Side PDF / Screenshot Inspector when Step 03 uses PDF or Images */}
+            {/* Side-by-Side Inspector for Step 03 (supports + Add More Files & Slides 4-6 editing) */}
             {aiResult && aiPreviewItems.length > 0 && (
               <AiMediaInspector
                 items={aiPreviewItems}
                 summary={aiResult.summary}
                 extractedTextPreview={aiExtractedText}
+                addingMore={aiLoading}
+                onAddMoreFiles={(moreFiles) => processStep3Files(moreFiles, true)}
                 onSaveSummary={handleRebuildAiMetrics}
               />
             )}

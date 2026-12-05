@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { buildDemoReportPayload, PROPERTY_PRESETS } from '@/tasks/final-report/sampleData';
-import { InteractiveReportView } from '@/components/report/InteractiveReportView';
+import { ReportPageClient } from '@/components/report/ReportPageClient';
 
 export default function ReportPage({
   params,
@@ -51,7 +51,7 @@ export default function ReportPage({
       </header>
 
       <main className="mx-auto max-w-6xl px-6 py-8">
-        <InteractiveReportView payload={payload} />
+        <ReportPageClient slug={params.slug} demoPayload={payload} />
       </main>
     </div>
   );

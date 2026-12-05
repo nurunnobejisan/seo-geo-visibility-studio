@@ -1,0 +1,68 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { RotateCcw, Sparkles } from 'lucide-react';
+import type { FinalSeoGeoPayload } from '@/tasks/final-report/deckBuilder';
+import { InteractiveReportView } from './InteractiveReportView';
+
+export function ReportPageClient({
+  slug,
+  demoPayload,
+}: {
+  slug: string;
+  demoPayload: FinalSeoGeoPayload;
+}) {
+  const [activePayload, setActivePayload] = useState<FinalSeoGeoPayload>(demoPayload);
+  const [isStudioSession, setIsStudioSession] = useState(false);
+
+  useEffect(() => {
+    try {
+      const scoped = localStorage.getItem(`sgv:studio:slug:${slug}`);
+      const latest = slug === 'demo' ? localStorage.getItem('sgv:studio:latest') : null;
+      const raw = scoped || latest;
+      if (raw) {
+        const parsed = JSON.parse(raw) as FinalSeoGeoPayload;
+        if (parsed?.propertyName) {
+          setActivePayload(parsed);
+          setIsStudioSession(true);
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [slug]);
+
+  function handleResetToDemo() {
+    setActivePayload(demoPayload);
+    setIsStudioSession(false);
+    try {
+      localStorage.removeItem(`sgv:studio:slug:${slug}`);
+      if (slug === 'demo') localStorage.removeItem('sgv:studio:latest');
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      {isStudioSession && (
+        <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand/40 bg-brand-50 px-5 py-3 text-xs text-slate-800">
+          <div className="flex items-center gap-2 font-semibold">
+            <Sparkles className="h-4 w-4 text-brand-dark" />
+            Showing your live Studio session data for {activePayload.propertyName}
+          </div>
+          <button
+            type="button"
+            onClick={handleResetToDemo}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Switch to Demo Preset
+          </button>
+        </div>
+      )}
+
+      <InteractiveReportView payload={activePayload} />
+    </div>
+  );
+}

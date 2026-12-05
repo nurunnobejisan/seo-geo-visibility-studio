@@ -31,8 +31,15 @@ export function InteractiveReportView({
         body: JSON.stringify(payload),
       });
       if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || 'Failed to export PPTX.');
+        const rawText = await res.text();
+        let errMsg = 'Failed to export PPTX.';
+        try {
+          const parsed = JSON.parse(rawText) as { error?: string };
+          if (parsed.error) errMsg = parsed.error;
+        } catch {
+          if (rawText) errMsg = rawText.slice(0, 180);
+        }
+        throw new Error(errMsg);
       }
       const blob = await res.blob();
       const filename =

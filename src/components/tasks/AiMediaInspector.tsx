@@ -1,8 +1,17 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Check, FileText, Image as ImageIcon, Loader2, RefreshCw, ZoomIn, X } from 'lucide-react';
-import type { AiVisibilitySummary } from '@/tasks/ai-visibility/transformer';
+import React, { useRef, useState } from 'react';
+import {
+  Check,
+  FileText,
+  Image as ImageIcon,
+  Loader2,
+  Plus,
+  RefreshCw,
+  X,
+  ZoomIn,
+} from 'lucide-react';
+import { AiVisibilitySummary, normalizeShareOfVoice } from '@/tasks/ai-visibility/transformer';
 
 export interface UploadedAiPreviewItem {
   name: string;
@@ -10,52 +19,116 @@ export interface UploadedAiPreviewItem {
   previewUrl?: string;
 }
 
+function formatSovLines(entries: AiVisibilitySummary['shareOfVoice']): string {
+  return entries.map((e) => `${e.hotelName}, ${e.sovPct}${e.isClient ? ', client' : ''}`).join('\n');
+}
+
+function formatDomainLines(entries: AiVisibilitySummary['top10CitedDomains']): string {
+  return entries.map((d) => `${d.domain}, ${d.citations}`).join('\n');
+}
+
+function formatTopicLines(entries: AiVisibilitySummary['topicScores']): string {
+  return entries.map((t) => `${t.topic}, ${t.visibilityPct}`).join('\n');
+}
+
 export function AiMediaInspector({
   items,
   summary,
   extractedTextPreview,
+  addingMore,
+  onAddMoreFiles,
   onSaveSummary,
 }: {
   items: UploadedAiPreviewItem[];
   summary: AiVisibilitySummary;
   extractedTextPreview?: string;
+  addingMore?: boolean;
+  onAddMoreFiles: (files: File[]) => void;
   onSaveSummary: (updated: AiVisibilitySummary) => Promise<void>;
 }) {
+  const addInputRef = useRef<HTMLInputElement | null>(null);
+
   const [visibilityPct, setVisibilityPct] = useState(String(summary.visibilityScorePct));
   const [sentiment, setSentiment] = useState(
     summary.brandSentimentScore !== null ? String(summary.brandSentimentScore) : ''
   );
   const [mentions, setMentions] = useState(String(summary.brandMentions));
   const [pagesCited, setPagesCited] = useState(String(summary.pagesCited));
+  const [sovText, setSovText] = useState(() => formatSovLines(summary.shareOfVoice));
+  const [domainsText, setDomainsText] = useState(() => formatDomainLines(summary.top10CitedDomains));
+  const [topicsText, setTopicsText] = useState(() => formatTopicLines(summary.topicScores));
+
   const [saving, setSaving] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
   const [zoomUrl, setZoomUrl] = useState<string | null>(null);
 
-  // Keep local inputs synced when a new file is uploaded
   React.useEffect(() => {
     setVisibilityPct(String(summary.visibilityScorePct));
-    setSentiment(
-      summary.brandSentimentScore !== null ? String(summary.brandSentimentScore) : ''
-    );
+    setSentiment(summary.brandSentimentScore !== null ? String(summary.brandSentimentScore) : '');
     setMentions(String(summary.brandMentions));
     setPagesCited(String(summary.pagesCited));
+    setSovText(formatSovLines(summary.shareOfVoice));
+    setDomainsText(formatDomainLines(summary.top10CitedDomains));
+    setTopicsText(formatTopicLines(summary.topicScores));
   }, [summary]);
 
-  const hasMedia = items.some(
-    (i) => i.type.startsWith('image/') || i.name.toLowerCase().endsWith('.pdf')
-  );
-  if (!hasMedia) return null;
+  if (items.length === 0) return null;
 
   async function handleApplyEdits() {
     setSaving(true);
     setSavedToast(false);
     try {
+      const parsedSov = sovText
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => {
+          const [hotelRaw, valRaw, flagRaw] = line.split(',').map((s) => s.trim());
+          const num = Number(String(valRaw ?? '').replace(/%/g, ''));
+          return hotelRaw && Number.isFinite(num)
+            ? {
+                hotelName: hotelRaw,
+                mentions: num,
+                isClient: Boolean(flagRaw && /client|yes|true/i.test(flagRaw)),
+              }
+            : null;
+        })
+        .filter((x): x is { hotelName: string; mentions: number; isClient: boolean } => x !== null);
+
+      const parsedDomains = domainsText
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => {
+          const [dom, countRaw] = line.split(',').map((s) => s.trim());
+          const citations = Number(countRaw ?? 1);
+          return dom ? { domain: dom, citations: Number.isFinite(citations) ? citations : 1 } : null;
+        })
+        .filter((x): x is { domain: string; citations: number } => x !== null)
+        .slice(0, 10);
+
+      const parsedTopics = topicsText
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => {
+          const [topic, pctRaw] = line.split(',').map((s) => s.trim());
+          const visibilityPctVal = Number(String(pctRaw ?? '').replace(/%/g, ''));
+          return topic && Number.isFinite(visibilityPctVal)
+            ? { topic, visibilityPct: visibilityPctVal }
+            : null;
+        })
+        .filter((x): x is { topic: string; visibilityPct: number } => x !== null);
+
       const updated: AiVisibilitySummary = {
         ...summary,
         visibilityScorePct: Number(visibilityPct) || 0,
         brandSentimentScore: sentiment.trim() ? Number(sentiment) : null,
         brandMentions: Number(mentions) || 0,
         pagesCited: Number(pagesCited) || 0,
+        shareOfVoice: parsedSov.length > 0 ? normalizeShareOfVoice(parsedSov) : [],
+        top10CitedDomains: parsedDomains,
+        topicScores: parsedTopics,
       };
       await onSaveSummary(updated);
       setSavedToast(true);
@@ -74,18 +147,47 @@ export function AiMediaInspector({
               Step 03 Inspector
             </span>
             <h3 className="font-display text-base font-bold text-slate-900">
-              Uploaded PDF / Screenshot Preview &amp; Metric Verification
+              Uploaded Sources &amp; Slides 4–6 Verification
             </h3>
           </div>
-          <span className="rounded-full border border-purple-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-purple-700">
-            {items.length} File{items.length > 1 ? 's' : ''} Loaded
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="rounded-full border border-purple-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-purple-700">
+              {items.length} File{items.length > 1 ? 's' : ''} Merged
+            </span>
+            <button
+              type="button"
+              disabled={addingMore}
+              onClick={() => addInputRef.current?.click()}
+              className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-3 py-1 font-display text-[11px] font-bold text-brand hover:bg-slate-800 disabled:opacity-60"
+            >
+              {addingMore ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Plus className="h-3 w-3" />
+              )}
+              Add More Files
+            </button>
+            <input
+              ref={addInputRef}
+              type="file"
+              accept=".xlsx,.xls,.csv,.pdf,image/*"
+              multiple
+              className="hidden"
+              onChange={(e) => {
+                const picked = Array.from(e.target.files ?? []);
+                if (picked.length > 0) onAddMoreFiles(picked);
+                if (addInputRef.current) addInputRef.current.value = '';
+              }}
+            />
+          </div>
         </div>
 
         <div className="grid gap-5 lg:grid-cols-2">
           {/* Left: Uploaded Screenshot Thumbnails & PDF Badges */}
           <div className="space-y-3">
-            <p className="text-xs font-semibold text-slate-700">Uploaded Visual Sources</p>
+            <p className="text-xs font-semibold text-slate-700">
+              Uploaded Screenshots / PDFs / Sheets
+            </p>
             <div className="grid grid-cols-2 gap-3">
               {items.map((item, idx) => (
                 <div
@@ -132,27 +234,29 @@ export function AiMediaInspector({
                 <summary className="cursor-pointer font-semibold text-slate-700">
                   View OCR / PDF Extracted Text
                 </summary>
-                <pre className="mt-2 max-h-36 overflow-y-auto whitespace-pre-wrap font-mono text-[11px] text-slate-500">
+                <pre className="mt-2 max-h-40 overflow-y-auto whitespace-pre-wrap font-mono text-[11px] text-slate-500">
                   {extractedTextPreview}
                 </pre>
               </details>
             )}
           </div>
 
-          {/* Right: Verify & Confirm Extracted Slide 4 KPIs */}
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <p className="text-xs font-bold text-slate-900">
-              Confirm or Adjust Extracted Slide 4 KPIs
-            </p>
-            <p className="mt-0.5 text-[11px] text-slate-500">
-              Verify numbers directly against your uploaded screenshot/PDF before rebuilding the
-              workbook and 6-slide deck.
-            </p>
+          {/* Right: Verify & Confirm Slides 4, 5, and 6 */}
+          <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div>
+              <p className="text-xs font-bold text-slate-900">
+                Verify &amp; Edit Slides 4–6 Metrics
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                Adjust any metric directly against your uploaded screenshots before rebuilding{' '}
+                <code>.xlsx</code> and <code>.pptx</code>.
+              </p>
+            </div>
 
-            <div className="mt-3 grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600">
-                  Visibility Score (%)
+                  Slide 4 • Visibility (%)
                 </label>
                 <input
                   type="number"
@@ -164,7 +268,7 @@ export function AiMediaInspector({
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600">
-                  Brand Sentiment (0–100)
+                  Slide 4 • Sentiment (0–100)
                 </label>
                 <input
                   type="number"
@@ -177,7 +281,7 @@ export function AiMediaInspector({
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600">
-                  Brand Mentions
+                  Slide 4 • Brand Mentions
                 </label>
                 <input
                   type="number"
@@ -188,7 +292,7 @@ export function AiMediaInspector({
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600">
-                  Pages Cited (Unique URLs)
+                  Slide 4 • Pages Cited
                 </label>
                 <input
                   type="number"
@@ -199,10 +303,49 @@ export function AiMediaInspector({
               </div>
             </div>
 
-            <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600">
+                  Slide 5 • Share of Voice (Hotel, %)
+                </label>
+                <textarea
+                  rows={3}
+                  value={sovText}
+                  onChange={(e) => setSovText(e.target.value)}
+                  placeholder="My Hotel, 34, client&#10;Competitor A, 41"
+                  className="mt-1 w-full rounded-lg border border-slate-200 p-2 font-mono text-[11px] text-slate-800 focus:border-brand focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600">
+                  Slide 5 • Cited Domains (domain, count)
+                </label>
+                <textarea
+                  rows={3}
+                  value={domainsText}
+                  onChange={(e) => setDomainsText(e.target.value)}
+                  placeholder="tripadvisor.com, 38&#10;reddit.com, 19"
+                  className="mt-1 w-full rounded-lg border border-slate-200 p-2 font-mono text-[11px] text-slate-800 focus:border-brand focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600">
+                Slide 6 • Topic Visibility (Topic Name, %)
+              </label>
+              <textarea
+                rows={3}
+                value={topicsText}
+                onChange={(e) => setTopicsText(e.target.value)}
+                placeholder="Extended Stay Suites, 58&#10;Breakfast & Amenities, 44"
+                className="mt-1 w-full rounded-lg border border-slate-200 p-2 font-mono text-[11px] text-slate-800 focus:border-brand focus:outline-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
               <span className="text-[11px] text-slate-400">
-                Cited domains found: {summary.top10CitedDomains.length} • Topics:{' '}
-                {summary.topicScores.length}
+                Updates Excel workbook + Slides 4–6
               </span>
               <button
                 type="button"
@@ -217,7 +360,7 @@ export function AiMediaInspector({
                 ) : (
                   <RefreshCw className="h-3.5 w-3.5" />
                 )}
-                {savedToast ? 'Workbook Updated!' : 'Apply & Rebuild .xlsx'}
+                {savedToast ? 'Slides 4–6 Updated!' : 'Apply & Rebuild .xlsx'}
               </button>
             </div>
           </div>

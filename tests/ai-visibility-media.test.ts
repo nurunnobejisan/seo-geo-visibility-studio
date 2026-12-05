@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import ExcelJS from 'exceljs';
 import { parseAiVisibilityText } from '@/tasks/ai-visibility/textParser';
-import { mergeAiVisibilitySummaries } from '@/tasks/ai-visibility/mediaExtractor';
+import { mergeAiVisibilitySummaries } from '@/tasks/ai-visibility/merge';
 import {
   rebuildAiVisibilityWorkbookFromSummary,
   runAiVisibilityMultiInputTask,
 } from '@/tasks/ai-visibility';
+import { generateFinalSeoGeoDeck } from '@/tasks/final-report/deckBuilder';
+import { buildDemoReportPayload } from '@/tasks/final-report/sampleData';
 
 describe('Step 3: PDF & Screenshot OCR AI Visibility Ingestion', () => {
   it('parses KPIs, Share of Voice, Cited Domains, and Topics from PDF/OCR text without fabricating missing fields', () => {
@@ -101,5 +103,33 @@ describe('Step 3: PDF & Screenshot OCR AI Visibility Ingestion', () => {
     const rebuilt = await rebuildAiVisibilityWorkbookFromSummary(merged);
     expect(rebuilt.summary.visibilityScorePct).toBe(39);
     expect(rebuilt.xlsxBuffer.byteLength).toBeGreaterThan(2000);
+  });
+
+  it('extracts multiline KPI cards while ignoring benchmark notes like (Target >30%)', () => {
+    const multilineOcr = `
+      Visibility Score (Target >30%)
+      47.2%
+      Brand Sentiment (50 = factual neutral)
+      71 / 100
+      Brand Mentions
+      165
+      Pages Cited
+      34
+    `;
+
+    const { partial } = parseAiVisibilityText(multilineOcr, 'Hilton Garden Inn Bloomington');
+    expect(partial.visibilityScorePct).toBe(47.2);
+    expect(partial.brandSentimentScore).toBe(71);
+    expect(partial.brandMentions).toBe(165);
+    expect(partial.pagesCited).toBe(34);
+  });
+
+  it('builds valid 6-slide PPTX even when Slide 5 and 6 arrays are empty', async () => {
+    const base = buildDemoReportPayload('hilton-garden-inn-bloomington');
+    base.aiVisibility.shareOfVoice = [];
+    base.aiVisibility.top10CitedDomains = [];
+    base.aiVisibility.topicScores = [];
+    const buf = await generateFinalSeoGeoDeck(base);
+    expect(buf.subarray(0, 2).toString('utf8')).toBe('PK');
   });
 });
