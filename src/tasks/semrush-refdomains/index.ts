@@ -45,7 +45,7 @@ export async function runSemrushRefDomainsTask(
   const crawlMap = await crawlDomainsBatch(
     candidateDomains,
     options.validator,
-    8,
+    16,
     options.onProgress
   );
   const transformed = transformRefDomains(

@@ -37,7 +37,7 @@ export function checkStaticBrandSafety(domain: string, category = ''): string | 
 
 export async function crawlAndValidateDomain(
   domain: string,
-  timeoutMs = 8000
+  timeoutMs = 3000
 ): Promise<DomainCrawlResult> {
   const staticBlock = checkStaticBrandSafety(domain);
   if (staticBlock) {
@@ -140,7 +140,7 @@ export async function crawlAndValidateDomain(
 export async function crawlDomainsBatch(
   domains: string[],
   validator: DomainValidatorFn = crawlAndValidateDomain,
-  concurrency = 8,
+  concurrency = 16,
   onProgress?: (completed: number, total: number, domain: string) => void
 ): Promise<Map<string, DomainCrawlResult>> {
   const unique = Array.from(new Set(domains));

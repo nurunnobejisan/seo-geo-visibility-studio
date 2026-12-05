@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {
   AlertCircle,
   Building2,
+  Check,
   CheckCircle2,
   Clock,
   Copy,
@@ -73,12 +74,19 @@ function downloadBase64Xlsx(base64: string, filename: string) {
 
 async function runBrowserOcrSingleImage(
   file: File,
-  onStatus: (msg: string) => void
+  onStatus: (msg: string, progressPct: number | null) => void
 ): Promise<string> {
   if (!isImageFileClient(file)) return '';
-  onStatus(`Scanning ${file.name} via OCR...`);
+  onStatus(`Loading OCR for ${file.name}...`, 10);
   const { createWorker } = await import('tesseract.js');
-  const worker = await createWorker('eng');
+  const worker = await createWorker('eng', 1, {
+    logger: (m) => {
+      if (m.status === 'recognizing text') {
+        const pct = Math.max(15, Math.min(95, Math.round(m.progress * 100)));
+        onStatus(`Reading ${file.name}... ${pct}%`, pct);
+      }
+    },
+  });
   try {
     const result = await worker.recognize(file);
     return result.data.text || '';
@@ -93,6 +101,7 @@ export default function StudioPage() {
   // Step 1 state
   const [posFile, setPosFile] = useState<File | null>(null);
   const [posLoading, setPosLoading] = useState(false);
+  const [posStatusText, setPosStatusText] = useState<string | null>(null);
   const [posResult, setPosResult] = useState<{
     outputFilename: string;
     fileBase64: string;
@@ -102,6 +111,7 @@ export default function StudioPage() {
   // Step 2 state
   const [refFile, setRefFile] = useState<File | null>(null);
   const [refLoading, setRefLoading] = useState(false);
+  const [refStatusText, setRefStatusText] = useState<string | null>(null);
   const [startBacklinks, setStartBacklinks] = useState('');
   const [startRefDomains, setStartRefDomains] = useState('');
   const [lastSeenFallback, setLastSeenFallback] = useState<LastSeenFallbackMode>('when-empty');
@@ -111,11 +121,12 @@ export default function StudioPage() {
     summary: Slide3BacklinkSummary;
   } | null>(null);
 
-  // Step 3 state (supports multi-file accumulation: .xlsx, .csv, .pdf, and any image)
+  // Step 3 state
   const [aiFiles, setAiFiles] = useState<File[]>([]);
   const [aiPreviewItems, setAiPreviewItems] = useState<UploadedAiPreviewItem[]>([]);
   const [aiPartials, setAiPartials] = useState<AiVisibilitySummary[]>([]);
   const [aiLoading, setAiLoading] = useState(false);
+  const [aiProgressPct, setAiProgressPct] = useState<number | null>(null);
   const [aiStatusText, setAiStatusText] = useState<string | null>(null);
   const [aiExtractedText, setAiExtractedText] = useState<string>('');
   const [aiResult, setAiResult] = useState<{
@@ -181,7 +192,6 @@ export default function StudioPage() {
     [activePropertyName, posResult, refResult, aiResult]
   );
 
-  // Persist live session data when any Step 1-3 output is generated
   useEffect(() => {
     if (!posResult && !refResult && !aiResult) return;
     try {
@@ -205,13 +215,16 @@ export default function StudioPage() {
     setAiResult(null);
     setAiExtractedText('');
     setAiStatusText(null);
+    setAiProgressPct(null);
   }
 
   function handleResetAll() {
     setPosFile(null);
     setPosResult(null);
+    setPosStatusText(null);
     setRefFile(null);
     setRefResult(null);
+    setRefStatusText(null);
     setStartBacklinks('');
     setStartRefDomains('');
     clearStep3Media();
@@ -222,15 +235,17 @@ export default function StudioPage() {
 
   async function runStep1Positions(file: File) {
     if (!activePropertyName) {
-      setError('Please enter a property name in the sidebar before uploading an Organic Positions file.');
+      setError('Please enter a property name before uploading an Organic Positions file.');
       return;
     }
     setPosFile(file);
     setPosLoading(true);
+    setPosStatusText('Optimizing spreadsheet...');
     setError(null);
     setSuccessMsg(null);
     try {
       const prepared = await slimSpreadsheetIfLarge(file);
+      setPosStatusText('Cleaning positions & building Excel...');
       const fd = new FormData();
       fd.append('propertyName', activePropertyName);
       fd.append('file', prepared);
@@ -257,20 +272,23 @@ export default function StudioPage() {
       setError(err instanceof Error ? err.message : 'Step 1 upload failed.');
     } finally {
       setPosLoading(false);
+      setPosStatusText(null);
     }
   }
 
   async function runStep2RefDomains(file: File) {
     if (!activePropertyName) {
-      setError('Please enter a property name in the sidebar before uploading a Referring Domains file.');
+      setError('Please enter a property name before uploading a Referring Domains file.');
       return;
     }
     setRefFile(file);
     setRefLoading(true);
+    setRefStatusText('Filtering ascore > 6...');
     setError(null);
     setSuccessMsg(null);
     try {
       const prepared = await slimSpreadsheetIfLarge(file);
+      setRefStatusText('Crawling live domains & brand safety...');
       const fd = new FormData();
       fd.append('propertyName', activePropertyName);
       fd.append('file', prepared);
@@ -300,12 +318,13 @@ export default function StudioPage() {
       setError(err instanceof Error ? err.message : 'Step 2 upload failed.');
     } finally {
       setRefLoading(false);
+      setRefStatusText(null);
     }
   }
 
   async function processStep3Files(incomingFiles: File[], appendMode = false) {
     if (!activePropertyName) {
-      setError('Please enter a property name in the sidebar before uploading AI Visibility files.');
+      setError('Please enter a property name before uploading AI Visibility files.');
       return;
     }
     if (incomingFiles.length === 0) return;
@@ -328,6 +347,7 @@ export default function StudioPage() {
     setAiFiles(nextFiles);
     setAiPreviewItems(nextPreviews);
     setAiLoading(true);
+    setAiProgressPct(5);
     setAiStatusText('Preparing upload...');
     setError(null);
     setSuccessMsg(null);
@@ -340,16 +360,20 @@ export default function StudioPage() {
 
       for (let i = 0; i < incomingFiles.length; i++) {
         const rawFile = incomingFiles[i];
-        const stepTag = `(${i + 1}/${incomingFiles.length})`;
+        const stepTag = incomingFiles.length > 1 ? `(${i + 1}/${incomingFiles.length}) ` : '';
 
         let ocrText = '';
         if (isImageFileClient(rawFile)) {
-          ocrText = await runBrowserOcrSingleImage(rawFile, (m) =>
-            setAiStatusText(`${stepTag} ${m}`)
-          );
+          ocrText = await runBrowserOcrSingleImage(rawFile, (m, pct) => {
+            setAiStatusText(`${stepTag}${m}`);
+            if (pct !== null) {
+              const overall = Math.round(((i + pct / 100) / incomingFiles.length) * 80);
+              setAiProgressPct(overall);
+            }
+          });
         }
 
-        setAiStatusText(`${stepTag} Optimizing ${rawFile.name}...`);
+        setAiStatusText(`${stepTag}Optimizing ${rawFile.name}...`);
         let uploadFile = rawFile;
         if (isImageFileClient(rawFile)) {
           uploadFile = await compressImageForUpload(rawFile);
@@ -365,7 +389,9 @@ export default function StudioPage() {
           );
         }
 
-        setAiStatusText(`${stepTag} Extracting Slides 4–6 metrics...`);
+        setAiStatusText(`${stepTag}Extracting Slides 4–6 metrics...`);
+        setAiProgressPct(Math.round(((i + 0.85) / incomingFiles.length) * 90));
+
         const fd = new FormData();
         fd.append('propertyName', activePropertyName);
         fd.append('files', uploadFile);
@@ -388,6 +414,7 @@ export default function StudioPage() {
       let finalResult = latestResponse!;
       if (collectedPartials.length > 1) {
         setAiStatusText('Merging all files into AI Visibility workbook...');
+        setAiProgressPct(95);
         const mergedSummary = mergeAiVisibilitySummaries(activePropertyName, collectedPartials);
         const rebuildRes = await fetch('/api/tasks/ai-visibility', {
           method: 'POST',
@@ -400,6 +427,7 @@ export default function StudioPage() {
         );
       }
 
+      setAiProgressPct(100);
       setAiPartials(collectedPartials);
       setAiResult({
         outputFilename: finalResult.outputFilename,
@@ -425,6 +453,7 @@ export default function StudioPage() {
     } finally {
       setAiLoading(false);
       setAiStatusText(null);
+      setAiProgressPct(null);
     }
   }
 
@@ -500,11 +529,13 @@ export default function StudioPage() {
   }
 
   const hasAnyUpload = Boolean(posResult || refResult || aiResult);
+  const completedCount = [posResult, refResult, aiResult].filter(Boolean).length;
+  const anyLoading = posLoading || refLoading || aiLoading || deckLoading;
 
   return (
     <div className="min-h-screen bg-[#f8fafc] lg:flex">
-      {/* Dark Slate-900 Sidebar */}
-      <aside className="w-full border-b border-slate-800 bg-slate-900 p-6 text-white lg:min-h-screen lg:w-80 lg:shrink-0 lg:border-b-0 lg:border-r">
+      {/* Desktop Sticky Dark Sidebar */}
+      <aside className="hidden bg-slate-900 p-6 text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-80 lg:shrink-0 lg:flex-col lg:overflow-y-auto lg:border-r lg:border-slate-800">
         <Link href="/" className="group flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand font-display text-sm font-black text-slate-900 shadow-sm transition-transform group-hover:scale-105">
             SGV
@@ -519,7 +550,7 @@ export default function StudioPage() {
           </div>
         </Link>
 
-        {/* Property Name Input (clean, no hardcoded training presets) */}
+        {/* Property Name Input */}
         <div className="mt-7">
           <label
             htmlFor="property-name-input"
@@ -537,14 +568,14 @@ export default function StudioPage() {
             className="mt-2 w-full rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2.5 text-xs font-medium text-white placeholder-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
           />
           {!activePropertyName && (
-            <p className="mt-2 text-[11px] text-slate-400">
+            <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
               Enter your client property name to name exported Excel &amp; PPTX deliverables.
             </p>
           )}
         </div>
 
         {/* Last Run Log */}
-        <div className="mt-7 border-t border-slate-800 pt-5">
+        <div className="mt-7 flex-1 border-t border-slate-800 pt-5">
           <p className="flex items-center gap-1.5 font-display text-[11px] font-bold uppercase tracking-wider text-slate-400">
             <Clock className="h-3.5 w-3.5" />
             Last Run Log
@@ -572,50 +603,119 @@ export default function StudioPage() {
       </aside>
 
       {/* Main Studio Content */}
-      <div className="flex flex-1 flex-col">
-        {/* Glassmorphic Top Navbar */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Responsive Glassmorphic Top Navbar + Mobile Property Bar */}
         <header className="glass-nav sticky top-0 z-30 border-b border-slate-200/80">
-          <div className="mx-auto flex h-[72px] max-w-5xl items-center justify-between px-6">
-            <div className="min-w-0">
-              <p className="font-display text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Active Property Pipeline
-              </p>
-              <h1 className="truncate font-display text-lg font-extrabold text-slate-900">
-                {activePropertyName || 'New SEO / GEO Report'}
-              </h1>
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:h-[72px] lg:py-0">
+            <div className="flex min-w-0 items-center gap-3">
+              <Link href="/" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand font-display text-xs font-black text-slate-900 lg:hidden">
+                SGV
+              </Link>
+              <div className="min-w-0">
+                <p className="font-display text-[10px] font-bold uppercase tracking-wider text-slate-400 sm:text-[11px]">
+                  Active Property Pipeline
+                </p>
+                <h1 className="truncate font-display text-base font-extrabold text-slate-900 sm:text-lg">
+                  {activePropertyName || 'New SEO / GEO Report'}
+                </h1>
+              </div>
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2">
               {(hasAnyUpload || startBacklinks || startRefDomains || activePropertyName) && (
                 <button
                   type="button"
                   onClick={handleResetAll}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-2 text-xs font-semibold text-slate-600 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-600 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
-                  Reset Files
+                  <span className="hidden sm:inline">Reset Files</span>
                 </button>
               )}
             </div>
           </div>
+
+          {/* Mobile/Tablet Quick Property Input */}
+          <div className="border-t border-slate-200/70 bg-slate-900 px-4 py-3 sm:px-6 lg:hidden">
+            <div className="mx-auto flex max-w-5xl items-center gap-2.5">
+              <Building2 className="h-4 w-4 shrink-0 text-brand" />
+              <input
+                type="text"
+                value={propertyName}
+                onChange={(e) => setPropertyName(e.target.value)}
+                placeholder="Enter property name (required for exports)..."
+                className="w-full rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-white placeholder-slate-400 focus:border-brand focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {/* Thin Global Activity Bar */}
+          {anyLoading && (
+            <div className="h-1 w-full overflow-hidden bg-slate-200">
+              <div className="animate-progress-indeterminate h-full rounded-full bg-brand" />
+            </div>
+          )}
         </header>
 
-        <main className="mx-auto w-full max-w-5xl flex-grow px-6 py-8">
-          <div className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-card md:p-10">
-            <div className="mb-8 flex flex-col justify-between gap-4 border-b border-slate-100 pb-6 sm:flex-row sm:items-center">
-              <div>
-                <h2 className="font-display text-2xl font-bold text-slate-900">
-                  4-Step SEO &amp; GEO Source Pipeline
-                </h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  Upload raw Semrush spreadsheets, AI Visibility PDFs, or multiple screenshots (.png
-                  / .jpg / any image) to generate Excel deliverables and the 6-slide executive deck.
-                </p>
+        <main className="mx-auto w-full max-w-5xl flex-grow px-4 py-6 sm:px-6 sm:py-8">
+          <div className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-card sm:p-8 md:p-10">
+            {/* Header + 4-Step Progress Stepper */}
+            <div className="mb-7 space-y-5 border-b border-slate-100 pb-6">
+              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                <div>
+                  <h2 className="font-display text-xl font-bold text-slate-900 sm:text-2xl">
+                    4-Step SEO &amp; GEO Source Pipeline
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Upload raw Semrush spreadsheets, AI Visibility PDFs, or screenshots (.png / .jpg
+                    / any image) to build Excel deliverables and the 6-slide report.
+                  </p>
+                </div>
+                <span className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-full border border-brand/30 bg-brand-50 px-3 py-1 text-xs font-semibold text-slate-800">
+                  <Sparkles className="h-3.5 w-3.5 text-brand-dark" />
+                  {completedCount} / 3 Sources Ready
+                </span>
               </div>
-              <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-brand/30 bg-brand-50 px-3 py-1 text-xs font-semibold text-slate-800">
-                <Sparkles className="h-3.5 w-3.5 text-brand-dark" />
-                {[posResult, refResult, aiResult].filter(Boolean).length} / 3 Sources Uploaded
-              </span>
+
+              {/* Visual Pipeline Stepper */}
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                {[
+                  { num: '01', name: 'Positions', done: Boolean(posResult), loading: posLoading },
+                  { num: '02', name: 'Ref Domains', done: Boolean(refResult), loading: refLoading },
+                  { num: '03', name: 'AI Visibility', done: Boolean(aiResult), loading: aiLoading },
+                  { num: '04', name: '6-Slide Deck', done: hasAnyUpload, loading: deckLoading },
+                ].map((s) => (
+                  <div
+                    key={s.num}
+                    className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-xs transition ${
+                      s.loading
+                        ? 'border-brand bg-brand-50/70 text-slate-900'
+                        : s.done
+                          ? 'border-brand/40 bg-brand-50/50 text-slate-900'
+                          : 'border-slate-200/80 bg-slate-50/60 text-slate-500'
+                    }`}
+                  >
+                    <span
+                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg font-display text-[11px] font-bold ${
+                        s.loading
+                          ? 'bg-slate-900 text-brand'
+                          : s.done
+                            ? 'bg-brand text-slate-900'
+                            : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {s.loading ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : s.done ? (
+                        <Check className="h-3.5 w-3.5" />
+                      ) : (
+                        s.num
+                      )}
+                    </span>
+                    <span className="truncate font-semibold">{s.name}</span>
+                  </div>
+                ))}
+              </div>
             </div>
 
             {error && (
@@ -640,8 +740,8 @@ export default function StudioPage() {
               </div>
             )}
 
-            {/* 3-Column Dropzone Grid (Steps 01, 02, 03) */}
-            <div className="mb-6 grid grid-cols-1 gap-6 md:grid-cols-3">
+            {/* Responsive Dropzone Grid (Steps 01, 02, 03) */}
+            <div className="mb-6 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
               <StudioDropzoneCard
                 stepNumber="01"
                 label="Organic Positions"
@@ -652,6 +752,7 @@ export default function StudioPage() {
                 required
                 file={posFile}
                 loading={posLoading}
+                statusText={posStatusText}
                 completedFilename={posResult?.outputFilename}
                 onSelectFile={runStep1Positions}
                 onClear={() => {
@@ -675,6 +776,7 @@ export default function StudioPage() {
                 required
                 file={refFile}
                 loading={refLoading}
+                statusText={refStatusText}
                 completedFilename={refResult?.outputFilename}
                 onSelectFile={runStep2RefDomains}
                 onClear={() => {
@@ -688,29 +790,32 @@ export default function StudioPage() {
                 }
               />
 
-              <StudioDropzoneCard
-                stepNumber="03"
-                label="AI Visibility (GEO)"
-                subtitle="Upload Excel, PDF, or 2+ screenshots (auto-compressed & merged)"
-                accept=".xlsx,.xls,.csv,.pdf,image/*"
-                multiple
-                acceptLabel=".xlsx .pdf .png img"
-                badgeClassName="bg-purple-50 text-purple-600 border border-purple-100"
-                icon={<Globe className="h-7 w-7" />}
-                required={false}
-                file={aiFiles[0] ?? null}
-                fileCount={aiFiles.length}
-                loading={aiLoading}
-                statusText={aiStatusText}
-                completedFilename={aiResult?.outputFilename}
-                onSelectFiles={(files) => processStep3Files(files, aiFiles.length > 0)}
-                onClear={clearStep3Media}
-                onDownloadOutput={
-                  aiResult
-                    ? () => downloadBase64Xlsx(aiResult.fileBase64, aiResult.outputFilename)
-                    : undefined
-                }
-              />
+              <div className="sm:col-span-2 xl:col-span-1">
+                <StudioDropzoneCard
+                  stepNumber="03"
+                  label="AI Visibility (GEO)"
+                  subtitle="Upload Excel, PDF, or 2+ screenshots (auto-compressed & merged)"
+                  accept=".xlsx,.xls,.csv,.pdf,image/*"
+                  multiple
+                  acceptLabel=".xlsx .pdf .png img"
+                  badgeClassName="bg-purple-50 text-purple-600 border border-purple-100"
+                  icon={<Globe className="h-7 w-7" />}
+                  required={false}
+                  file={aiFiles[0] ?? null}
+                  fileCount={aiFiles.length}
+                  loading={aiLoading}
+                  progressPct={aiProgressPct}
+                  statusText={aiStatusText}
+                  completedFilename={aiResult?.outputFilename}
+                  onSelectFiles={(files) => processStep3Files(files, aiFiles.length > 0)}
+                  onClear={clearStep3Media}
+                  onDownloadOutput={
+                    aiResult
+                      ? () => downloadBase64Xlsx(aiResult.fileBase64, aiResult.outputFilename)
+                      : undefined
+                  }
+                />
+              </div>
             </div>
 
             {/* Side-by-Side Inspector for Step 03 */}
@@ -726,31 +831,31 @@ export default function StudioPage() {
             )}
 
             {/* Step 02 Baseline & Live Brand-Safety Strip */}
-            <div className="mb-8 rounded-2xl border-2 border-slate-200/80 bg-slate-50/70 p-6 transition-all">
+            <div className="mb-8 rounded-2xl border-2 border-slate-200/80 bg-slate-50/70 p-4 transition-all sm:p-6">
               <div className="mb-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
                 <div className="flex items-center gap-2.5">
                   <span className="font-display text-xs font-bold uppercase tracking-wider text-slate-400">
                     Step 02 Options
                   </span>
-                  <h3 className="font-display text-base font-bold text-slate-900">
-                    Project Start Baselines &amp; Brand-Safety Crawl Rules
+                  <h3 className="font-display text-sm font-bold text-slate-900 sm:text-base">
+                    Project Start Baselines &amp; Lost Fallback
                   </h3>
                 </div>
                 <span className="w-fit rounded-full border border-purple-200 bg-purple-50 px-2.5 py-0.5 text-[11px] font-semibold text-purple-700">
-                  ascore &gt; 6 • 2025 Lost Split
+                  ascore &gt; 6 • Fast Live Crawl
                 </span>
               </div>
               <p className="mb-4 text-xs text-slate-500">
-                Optionally provide Project Start Backlinks and Referring Domains before uploading Step
-                02 to auto-calculate Slide 3 gains. Missing baselines remain blank — never fabricated.
+                Optionally enter Project Start Backlinks and Referring Domains before uploading Step
+                02 to auto-calculate Slide 3 gains. Missing baselines stay blank.
               </p>
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-3 md:grid-cols-3">
                 <input
                   type="number"
                   min={0}
                   value={startBacklinks}
                   onChange={(e) => setStartBacklinks(e.target.value)}
-                  placeholder="Start Backlinks (optional, e.g. 412)"
+                  placeholder="Start Backlinks (optional)"
                   className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
                 />
                 <input
@@ -758,7 +863,7 @@ export default function StudioPage() {
                   min={0}
                   value={startRefDomains}
                   onChange={(e) => setStartRefDomains(e.target.value)}
-                  placeholder="Start Ref Domains (optional, e.g. 78)"
+                  placeholder="Start Ref Domains (optional)"
                   className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
                 />
                 <select
@@ -774,21 +879,21 @@ export default function StudioPage() {
               </div>
               {refLoading && (
                 <div className="mt-3 flex items-center gap-2 rounded-xl border border-brand/30 bg-brand-50 px-3.5 py-2 text-xs font-medium text-slate-800">
-                  <Loader2 className="h-4 w-4 animate-spin text-brand-dark" />
-                  Crawling candidate domains (8s timeout) to verify live HTTP 200–399 HTML &amp; filter
-                  parked/spam domains...
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-brand-dark" />
+                  Crawling candidate domains concurrently (3s timeout) to verify live HTML &amp;
+                  filter parked/spam domains...
                 </div>
               )}
             </div>
 
             {/* Step 04 Dark Action Dock */}
-            <div className="flex flex-col items-center justify-between gap-5 rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-lg lg:flex-row">
-              <div className="flex w-full flex-wrap items-center gap-3 lg:w-auto">
+            <div className="flex flex-col items-stretch justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-lg sm:p-6 lg:flex-row lg:items-center">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                 <button
                   type="button"
                   onClick={handleExportDeck}
                   disabled={deckLoading}
-                  className={`flex flex-1 items-center justify-center gap-2.5 rounded-xl px-7 py-4 font-display text-sm font-bold transition-all duration-300 lg:flex-initial ${
+                  className={`flex items-center justify-center gap-2.5 rounded-xl px-6 py-3.5 font-display text-sm font-bold transition-all duration-300 ${
                     deckLoading
                       ? 'cursor-not-allowed bg-slate-700 text-slate-400'
                       : 'bg-brand text-slate-900 shadow-glow hover:-translate-y-0.5 hover:bg-brand-light active:translate-y-0'
@@ -811,14 +916,14 @@ export default function StudioPage() {
                   type="button"
                   onClick={() => setPreviewOpen(true)}
                   disabled={!hasAnyUpload}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-5 py-4 font-display text-xs font-bold text-white transition hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-45"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-5 py-3.5 font-display text-xs font-bold text-white transition hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   <Eye className="h-4 w-4" />
                   Live 6-Slide Preview
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center justify-center gap-2 text-xs lg:justify-end">
+              <div className="flex flex-wrap items-center justify-start gap-2 text-xs lg:justify-end">
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-medium ${
                     posResult
@@ -864,9 +969,9 @@ export default function StudioPage() {
               </div>
             </div>
 
-            {/* Live Pipeline Output Overview (shown only after uploading at least 1 source) */}
+            {/* Live Pipeline Output Overview */}
             {hasAnyUpload && (
-              <div className="mt-8 space-y-6 rounded-2xl border border-slate-200 bg-slate-50/70 p-6">
+              <div className="mt-8 space-y-6 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-6">
                 <div className="flex flex-col justify-between gap-3 border-b border-slate-200/80 pb-4 sm:flex-row sm:items-center">
                   <div>
                     <span className="font-display text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -914,7 +1019,7 @@ export default function StudioPage() {
                 </div>
 
                 {/* 4 KPI Cards */}
-                <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+                <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
                   <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm">
                     <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                       Top-10 Keywords
@@ -1049,14 +1154,39 @@ export default function StudioPage() {
                 </div>
               </div>
             )}
+
+            {/* Mobile/Tablet Last Run Log */}
+            {logs.length > 0 && (
+              <div className="mt-8 rounded-2xl border border-slate-200 bg-slate-900 p-4 text-white lg:hidden">
+                <p className="flex items-center gap-1.5 font-display text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  <Clock className="h-3.5 w-3.5 text-brand" />
+                  Last Run Log
+                </p>
+                <ul className="mt-2.5 space-y-2 text-xs">
+                  {logs.map((log, i) => (
+                    <li
+                      key={`${log.timestamp}-${i}`}
+                      className="rounded-xl border border-slate-800 bg-slate-800/60 p-2.5"
+                    >
+                      <div className="flex items-center justify-between text-[11px] text-brand">
+                        <span className="font-semibold">{log.step}</span>
+                        <span className="text-slate-400">{log.timestamp}</span>
+                      </div>
+                      <p className="mt-0.5 truncate font-medium text-white">{log.filename}</p>
+                      <p className="mt-0.5 text-[11px] text-slate-400">{log.detail}</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         </main>
       </div>
 
-      {/* Live 6-Slide Preview Modal */}
+      {/* Responsive Live 6-Slide Preview Modal */}
       {previewOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 p-4 backdrop-blur-sm">
-          <div className="relative max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-3xl bg-[#f8fafc] p-6 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 p-2 backdrop-blur-sm sm:p-4">
+          <div className="relative max-h-[94vh] w-full max-w-5xl overflow-y-auto rounded-2xl bg-[#f8fafc] p-3 shadow-2xl sm:rounded-3xl sm:p-6">
             <button
               type="button"
               onClick={() => setPreviewOpen(false)}

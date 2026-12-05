@@ -30,6 +30,7 @@ export function StudioDropzoneCard({
   file,
   fileCount = 0,
   loading,
+  progressPct = null,
   statusText,
   completedFilename,
   onSelectFile,
@@ -49,6 +50,7 @@ export function StudioDropzoneCard({
   file: File | null;
   fileCount?: number;
   loading?: boolean;
+  progressPct?: number | null;
   statusText?: string | null;
   completedFilename?: string | null;
   onSelectFile?: (file: File) => void;
@@ -87,20 +89,40 @@ export function StudioDropzoneCard({
         dispatchFiles(e.dataTransfer.files);
       }}
       onClick={() => !loading && inputRef.current?.click()}
-      className={`group relative flex min-h-[245px] cursor-pointer flex-col justify-between rounded-2xl border-2 p-6 transition-all duration-300 ${
-        isReady
-          ? 'border-brand bg-brand-50 shadow-md'
-          : isDragging
-            ? 'scale-[1.02] border-brand bg-brand-50/60 shadow-lg'
-            : 'border-dashed border-slate-200 bg-white hover:-translate-y-1 hover:border-brand hover:shadow-card'
+      className={`group relative flex min-h-[245px] cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border-2 p-5 transition-all duration-300 sm:p-6 ${
+        loading
+          ? 'cursor-wait border-brand/70 bg-brand-50/40 shadow-md'
+          : isReady
+            ? 'border-brand bg-brand-50 shadow-md'
+            : isDragging
+              ? 'scale-[1.02] border-brand bg-brand-50/60 shadow-lg'
+              : 'border-dashed border-slate-200 bg-white hover:-translate-y-1 hover:border-brand hover:shadow-card'
       }`}
     >
+      {/* Top Progress Bar while Loading */}
+      {loading && (
+        <div className="absolute top-0 right-0 left-0 h-1.5 overflow-hidden bg-slate-200">
+          {typeof progressPct === 'number' ? (
+            <div
+              className="h-full bg-brand transition-all duration-200"
+              style={{ width: `${Math.max(8, Math.min(100, progressPct))}%` }}
+            />
+          ) : (
+            <div className="animate-progress-indeterminate h-full rounded-full bg-brand" />
+          )}
+        </div>
+      )}
+
       {/* Top Header */}
       <div className="mb-3 flex w-full items-center justify-between">
         <span className="font-display text-xs font-bold uppercase tracking-wider text-slate-400">
           Step {stepNumber}
         </span>
-        {required ? (
+        {loading ? (
+          <span className="rounded-full bg-slate-900 px-2.5 py-0.5 text-[11px] font-semibold text-brand">
+            {typeof progressPct === 'number' ? `${Math.round(progressPct)}%` : 'Running'}
+          </span>
+        ) : required ? (
           <span className="rounded-full border border-slate-800 bg-slate-900 px-2.5 py-0.5 text-[11px] font-semibold text-white">
             Core Step
           </span>
@@ -132,7 +154,7 @@ export function StudioDropzoneCard({
         <h3 className="font-display mb-1 text-base font-bold text-slate-900">{label}</h3>
 
         {loading ? (
-          <p className="text-xs font-medium text-slate-600">
+          <p className="max-w-[215px] text-xs font-medium text-slate-600">
             {statusText || 'Processing & validating...'}
           </p>
         ) : (file || fileCount > 0) && isReady ? (
@@ -155,13 +177,13 @@ export function StudioDropzoneCard({
       </div>
 
       {/* Footer Actions */}
-      <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs">
-        <span className="rounded border border-slate-200/60 bg-slate-50 px-2 py-0.5 font-mono text-[10px] font-medium text-slate-400">
+      <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs">
+        <span className="truncate rounded border border-slate-200/60 bg-slate-50 px-2 py-0.5 font-mono text-[10px] font-medium text-slate-400">
           {acceptLabel}
         </span>
 
-        {isReady ? (
-          <div className="flex items-center gap-2.5" onClick={(e) => e.stopPropagation()}>
+        {isReady && !loading ? (
+          <div className="flex shrink-0 items-center gap-2.5" onClick={(e) => e.stopPropagation()}>
             {onDownloadOutput && (
               <button
                 type="button"
@@ -185,8 +207,8 @@ export function StudioDropzoneCard({
             </button>
           </div>
         ) : (
-          <span className="flex items-center gap-1 font-semibold text-slate-800 transition-all group-hover:translate-x-0.5 group-hover:text-brand-dark">
-            Browse <ArrowUpRight className="h-3.5 w-3.5" />
+          <span className="flex shrink-0 items-center gap-1 font-semibold text-slate-800 transition-all group-hover:translate-x-0.5 group-hover:text-brand-dark">
+            {loading ? 'Working...' : 'Browse'} <ArrowUpRight className="h-3.5 w-3.5" />
           </span>
         )}
       </div>

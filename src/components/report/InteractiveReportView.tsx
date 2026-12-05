@@ -142,7 +142,7 @@ export function InteractiveReportView({
           </div>
         )}
 
-        <div className="mt-5 overflow-hidden rounded-2xl border border-slate-200/80">
+        <div className="mt-5 overflow-x-auto rounded-2xl border border-slate-200/80">
           <table className="min-w-full divide-y divide-slate-200 text-sm">
             <thead className="bg-slate-900 text-white">
               <tr>
@@ -234,7 +234,7 @@ export function InteractiveReportView({
         </div>
 
         <div className="mt-6 grid items-center gap-6 md:grid-cols-2">
-          <div className="overflow-hidden rounded-2xl border border-slate-200/80">
+          <div className="overflow-x-auto rounded-2xl border border-slate-200/80">
             <table className="min-w-full divide-y divide-slate-200 text-sm">
               <thead className="bg-slate-900 text-white">
                 <tr>
@@ -386,7 +386,7 @@ export function InteractiveReportView({
               Competitive Share of Voice (100%)
             </h3>
             <ShareOfVoiceDonut entries={payload.aiVisibility.shareOfVoice} />
-            <div className="mt-3 overflow-hidden rounded-2xl border border-slate-200/80">
+            <div className="mt-3 overflow-x-auto rounded-2xl border border-slate-200/80">
               <table className="min-w-full divide-y divide-slate-200 text-xs">
                 <thead className="bg-slate-900 text-white">
                   <tr>
@@ -416,7 +416,7 @@ export function InteractiveReportView({
             <h3 className="mb-2 font-display text-sm font-bold text-slate-900">
               Top 10 Cited Domains
             </h3>
-            <div className="overflow-hidden rounded-2xl border border-slate-200/80">
+            <div className="overflow-x-auto rounded-2xl border border-slate-200/80">
               <table className="min-w-full divide-y divide-slate-200 text-sm">
                 <thead className="bg-slate-900 text-white">
                   <tr>
@@ -464,7 +464,7 @@ export function InteractiveReportView({
 
         <div className="mt-5 grid gap-6 lg:grid-cols-2">
           <TopicVisibilityBarChart topics={payload.aiVisibility.topicScores} />
-          <div className="overflow-hidden rounded-2xl border border-slate-200/80">
+          <div className="overflow-x-auto rounded-2xl border border-slate-200/80">
             <table className="min-w-full divide-y divide-slate-200 text-sm">
               <thead className="bg-slate-900 text-white">
                 <tr>

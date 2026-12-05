@@ -22,6 +22,20 @@
   -webkit-backdrop-filter: blur(12px);
 }
 
+@keyframes progress-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+.animate-progress-indeterminate {
+  width: 35%;
+  animation: progress-indeterminate 1.4s ease-in-out infinite;
+}
+
 @media print {
   .no-print {
     display: none !important;
