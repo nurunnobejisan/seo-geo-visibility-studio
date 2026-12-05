@@ -97,7 +97,7 @@ describe('Steps 1, 3, and 4 Pipeline Integration', () => {
     const res = await runFinalReportTask({ payload });
 
     expect(res.outputFilename).toBe(
-      'SpringHill Suites by Marriott Louisville Downtown - AI & SEO Visibility Report.pptx'
+      'SpringHill Suites by Marriott Louisville Downtown - Final SEO-GEO Analysis Report.pptx'
     );
     expect(res.pptxBuffer.byteLength).toBeGreaterThan(10_000);
     // PPTX is a ZIP archive starting with 'PK'

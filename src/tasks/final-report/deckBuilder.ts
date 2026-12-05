@@ -3,10 +3,10 @@ import { Slide3BacklinkSummary } from '../semrush-refdomains/transformer';
 import { buildDeliverableFilename } from '../shared/filename';
 import {
   ANALYTICS_LOGO_DATA_URL,
-  COGWHEEL_MARKETING_LOGO_DATA_URL,
   COVER_BG_DATA_URL,
-  TECH_GEARS_LEFT_DATA_URL,
-  TECH_GEARS_RIGHT_DATA_URL,
+  FADED_GEARS_BR_DATA_URL,
+  FADED_GEARS_TL_DATA_URL,
+  GEAR_BADGE_DATA_URL,
 } from './templateAssets';
 
 export interface FinalSeoGeoPayload {
@@ -39,69 +39,90 @@ export interface FinalSeoGeoPayload {
 }
 
 const PURPLE_PRIMARY = '4E2D82';
+const PURPLE_TITLE = '4E1E84';
 const PURPLE_BORDER = '5E2B97';
-const LAVENDER_HEADER = 'D9D2E9';
 const TEAL_LINK = '0D9488';
 const GREEN_GAIN = '274E13';
 const DARK_TEXT = '222222';
 const BODY_GRAY = '434343';
+const TABLE_HEADER_GRAY = 'CCCCCC';
 const BORDER_SUBTLE = 'D9D9D9';
 
 export function buildFinalReportFilename(propertyName: string): string {
-  return buildDeliverableFilename(propertyName, 'AI & SEO Visibility Report', 'pptx');
+  return buildDeliverableFilename(propertyName, 'Final SEO-GEO Analysis Report', 'pptx');
 }
 
-function addTemplateHeaderAndWatermark(slide: PptxGenJS.Slide, title: string) {
+function addTemplateChrome(
+  slide: PptxGenJS.Slide,
+  slideNumber: number,
+  options: { showBottomRightGears?: boolean } = {}
+) {
   slide.background = { color: 'FFFFFF' };
 
-  // Circuit-gear watermarks placed behind cards/tables matching user's PPTX template
+  // Top-left faded Cogwheel green & purple dual-gear watermark
   slide.addImage({
-    data: TECH_GEARS_LEFT_DATA_URL,
+    data: FADED_GEARS_TL_DATA_URL,
     x: 0.0,
-    y: 0.85,
-    w: 1.18,
-    h: 2.31,
+    y: -0.18,
+    w: 1.65,
+    h: 1.65,
   });
+
+  if (options.showBottomRightGears) {
+    slide.addImage({
+      data: FADED_GEARS_BR_DATA_URL,
+      x: 8.32,
+      y: 3.74,
+      w: 1.65,
+      h: 1.65,
+    });
+  }
+
+  // Top-right gray gear badge + centered slide number
   slide.addImage({
-    data: TECH_GEARS_RIGHT_DATA_URL,
-    x: 7.58,
-    y: 1.7,
-    w: 2.42,
-    h: 3.925,
+    data: GEAR_BADGE_DATA_URL,
+    x: 9.36,
+    y: 0.26,
+    w: 0.42,
+    h: 0.42,
   });
-
-  // Signature full-width #4E2D82 top header bar (h=0.85")
-  slide.addShape('rect', {
-    x: 0,
-    y: 0,
-    w: 10.0,
-    h: 0.85,
-    fill: { color: PURPLE_PRIMARY },
-    line: { color: PURPLE_PRIMARY, width: 0 },
-  });
-
-  // White left-aligned slide title inside the top purple header bar
-  slide.addText(title, {
-    x: 0.25,
-    y: 0.14,
-    w: 7.9,
-    h: 0.58,
-    fontSize: 25,
-    bold: true,
-    color: 'FFFFFF',
+  slide.addText(String(slideNumber), {
+    x: 9.27,
+    y: 0.34,
+    w: 0.6,
+    h: 0.26,
+    fontSize: 10,
+    color: '595959',
     fontFace: 'Arial',
-    align: 'left',
+    align: 'center',
     valign: 'middle',
     margin: 0,
   });
 
-  // Top-right white Cogwheel Marketing logo inside the top purple header bar
-  slide.addImage({
-    data: COGWHEEL_MARKETING_LOGO_DATA_URL,
-    x: 8.43,
-    y: 0.2,
-    w: 1.36,
-    h: 0.45,
+  // Bottom signature #4E2D82 bar (10.0" x 5.625" canvas)
+  slide.addShape('rect', {
+    x: 0,
+    y: 5.42,
+    w: 10.0,
+    h: 0.21,
+    fill: { color: PURPLE_PRIMARY },
+    line: { color: PURPLE_PRIMARY, width: 0 },
+  });
+}
+
+function addSlideTitle(slide: PptxGenJS.Slide, title: string, opts?: { x?: number; w?: number }) {
+  slide.addText(title, {
+    x: opts?.x ?? 0.5,
+    y: 0.26,
+    w: opts?.w ?? 8.86,
+    h: 0.63,
+    fontSize: 28,
+    bold: true,
+    color: PURPLE_TITLE,
+    fontFace: 'Arial',
+    align: 'center',
+    valign: 'middle',
+    margin: 0,
   });
 }
 
@@ -131,10 +152,10 @@ function addFramedDashboardImage(
   img: { dataUrl: string; width?: number; height?: number }
 ) {
   slide.addShape('roundRect', {
-    x: 0.18,
-    y: 1.16,
+    x: 0.17,
+    y: 1.08,
     w: 6.33,
-    h: 4.22,
+    h: 4.14,
     rectRadius: 0.08,
     fill: { color: 'FFFFFF' },
     line: { color: 'CBD5E1', width: 1.0 },
@@ -147,7 +168,7 @@ function addFramedDashboardImage(
       opacity: 0.25,
     },
   });
-  const placed = formatContainedPlacement(0.25, 1.23, 6.19, 4.08, img.width, img.height);
+  const placed = formatContainedPlacement(0.24, 1.15, 6.19, 4.0, img.width, img.height);
   slide.addImage({
     data: img.dataUrl,
     x: placed.x,
@@ -160,7 +181,7 @@ function addFramedDashboardImage(
 export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Promise<Buffer> {
   const pptx = new PptxGenJS();
   pptx.layout = 'LAYOUT_16x9'; // 10.0" x 5.625"
-  pptx.title = `${payload.propertyName} — AI & SEO Visibility Report`;
+  pptx.title = `${payload.propertyName} — Final SEO/GEO Analysis Report`;
   pptx.author = 'Cogwheel Analytics';
 
   const positionsFilename = buildDeliverableFilename(
@@ -175,7 +196,7 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
   );
 
   // =========================================================================
-  // SLIDE 1: Cover Slide
+  // SLIDE 1: Cover Slide (HHM Bloomington Purple Template)
   // =========================================================================
   const s1 = pptx.addSlide();
   s1.addImage({
@@ -187,13 +208,13 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
   });
 
   const propLen = payload.propertyName.trim().length;
-  const coverTitleFontSize = propLen > 48 ? 30 : propLen > 34 ? 36 : 42;
+  const coverTitleFontSize = propLen > 52 ? 30 : propLen > 36 ? 36 : 44;
 
   s1.addText(payload.propertyName, {
-    x: 0.35,
+    x: 0.48,
     y: 1.31,
-    w: 7.44,
-    h: 1.39,
+    w: 7.4,
+    h: 1.53,
     fontSize: coverTitleFontSize,
     bold: true,
     color: 'FFFFFF',
@@ -202,12 +223,12 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
     margin: 0,
   });
 
-  s1.addText('AI & SEO Visibility Report', {
+  s1.addText('Final SEO/GEO Analysis Report', {
     x: 0.43,
-    y: 2.75,
+    y: 3.0,
     w: 6.52,
-    h: 1.0,
-    fontSize: 31,
+    h: 1.03,
+    fontSize: 30,
     color: 'FFFFFF',
     fontFace: 'Arial',
     valign: 'top',
@@ -226,12 +247,13 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
   // SLIDE 2: Total Keyword Ranking Summary
   // =========================================================================
   const s2 = pptx.addSlide();
-  addTemplateHeaderAndWatermark(s2, 'Total Keyword Ranking Summary');
+  addTemplateChrome(s2, 2, { showBottomRightGears: true });
+  addSlideTitle(s2, 'Total Keyword Ranking Summary');
 
   s2.addShape('rect', {
-    x: 0.72,
+    x: 0.8,
     y: 1.34,
-    w: 3.92,
+    w: 3.88,
     h: 2.94,
     fill: { color: 'FFFFFF' },
     line: { color: PURPLE_PRIMARY, width: 1.5 },
@@ -240,7 +262,7 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
   s2.addText(
     [
       {
-        text: 'Part of the benefit of any SEO strategy project is getting more attention to a website through all of the changes being done.  This attracts the search engines to re-spider the site multiple times during the project.  The result can be new rankings for topics we did not focus on, but the spiders picked up to our benefit.',
+        text: 'Part of the benefit of any SEO strategy project is getting more attention to a website through all of the changes being done.  This attracts the search engines to re-spider the site multiple times during the project.  The result can be rankings for keywords and topics we did not focus on, but the spiders picked up to our benefit.',
         options: { fontSize: 11, color: DARK_TEXT, fontFace: 'Arial', breakLine: true, paraSpaceAfter: 10 },
       },
       {
@@ -249,9 +271,9 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
       },
     ],
     {
-      x: 0.85,
+      x: 0.92,
       y: 1.46,
-      w: 3.66,
+      w: 3.64,
       h: 2.7,
       valign: 'top',
       margin: 0,
@@ -259,7 +281,7 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
   );
 
   s2.addText('Full Keyword Ranking List', {
-    x: 0.8,
+    x: 0.88,
     y: 4.55,
     w: 3.7,
     h: 0.35,
@@ -275,9 +297,9 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
   const kwRows: PptxGenJS.TableRow[] = [
     [
       {
-        text: 'Keyword',
+        text: 'Top Keywords Gained',
         options: {
-          fill: { color: LAVENDER_HEADER },
+          fill: { color: TABLE_HEADER_GRAY },
           bold: true,
           color: '111111',
           fontSize: 11,
@@ -289,7 +311,7 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
       {
         text: 'Ranking',
         options: {
-          fill: { color: LAVENDER_HEADER },
+          fill: { color: TABLE_HEADER_GRAY },
           bold: true,
           color: '111111',
           fontSize: 11,
@@ -301,7 +323,7 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
       {
         text: 'Search Volume',
         options: {
-          fill: { color: LAVENDER_HEADER },
+          fill: { color: TABLE_HEADER_GRAY },
           bold: true,
           color: '111111',
           fontSize: 11,
@@ -339,10 +361,10 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
   }
 
   s2.addTable(kwRows, {
-    x: 4.92,
+    x: 4.97,
     y: 1.06,
-    w: 4.45,
-    colW: [2.09, 1.05, 1.31],
+    w: 4.37,
+    colW: [2.01, 1.05, 1.31],
     rowH: 0.34,
     border: { type: 'solid', pt: 0.5, color: BORDER_SUBTLE },
     margin: [0.04, 0.08, 0.04, 0.08],
@@ -352,7 +374,8 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
   // SLIDE 3: Backlinking & Referring Domains
   // =========================================================================
   const s3 = pptx.addSlide();
-  addTemplateHeaderAndWatermark(s3, 'Backlinking & Referring Domains');
+  addTemplateChrome(s3, 3, { showBottomRightGears: true });
+  addSlideTitle(s3, 'Backlinking & Referring Domains');
 
   const b = payload.backlinks;
   const hasBaseline = b.projectStartBacklinks !== null && b.projectEndBacklinks !== null;
@@ -360,19 +383,8 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
   const gainSign = gainDelta >= 0 ? '' : '-';
   const gainColor = gainDelta >= 0 ? GREEN_GAIN : 'B91C1C';
 
-  // Soft white backing panel behind Progress Analysis for crystal legibility over watermark
-  s3.addShape('roundRect', {
-    x: 0.45,
-    y: 1.12,
-    w: 9.1,
-    h: 1.48,
-    rectRadius: 0.08,
-    fill: { color: 'FFFFFF' },
-    line: { color: LAVENDER_HEADER, width: 1.2 },
-  });
-
   const progressRuns: PptxGenJS.TextProps[] = [
-    { text: 'Progress Analysis: ', options: { bold: true, fontSize: 12, color: PURPLE_PRIMARY, fontFace: 'Arial' } },
+    { text: 'Progress Analysis: ', options: { bold: true, fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
   ];
 
   if (hasBaseline) {
@@ -385,17 +397,15 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
     progressRuns.push(
       { text: 'During the optimization period, total backlinks changed from ', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
       { text: `${startBl.toLocaleString()} to ${endBl.toLocaleString()}`, options: { bold: true, fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
-      { text: ', a net change of ', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: ', representing a net change of ', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
       { text: `${Math.abs(gainDelta).toLocaleString()} backlinks`, options: { bold: true, fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
-      { text: '. Referring domains moved from ', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: '. Referring domains grew from ', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
       { text: `${rdStart.toLocaleString()} to ${rdEnd.toLocaleString()}`, options: { bold: true, fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
-      { text: `, ${rdGain >= 0 ? 'adding' : 'changing by'} `, options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: `, ${rdGain >= 0 ? 'an increase of' : 'a change of'} `, options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
       { text: `${Math.abs(rdGain).toLocaleString()} domains`, options: { bold: true, fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
-      { text: '. Of the ', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
-      { text: `${rdEnd.toLocaleString()}`, options: { bold: true, fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
-      { text: ' referring domains, ', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: '. Notably, ', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
       { text: `${b.highAuthorityCount20to100.toLocaleString()}`, options: { bold: true, fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
-      { text: ' have an Authority Score between ', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: ' referring domains have an Authority Score between ', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
       { text: '20 and 100', options: { bold: true, fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
       { text: '.', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } }
     );
@@ -405,32 +415,24 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
       { text: `${b.projectEndRefDomains.toLocaleString()} qualified referring domains`, options: { bold: true, fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
       { text: ' and flagged ', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
       { text: `${b.topLostReferringDomains2025.length.toLocaleString()} lost/flagged domains`, options: { bold: true, fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
-      { text: '. Of the verified referring domains, ', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: '. Notably, ', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
       { text: `${b.highAuthorityCount20to100.toLocaleString()}`, options: { bold: true, fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
-      { text: ' have an Authority Score between ', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: ' referring domains have an Authority Score between ', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
       { text: '20 and 100', options: { bold: true, fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
       { text: '.', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } }
     );
   }
 
   s3.addText(progressRuns, {
-    x: 0.65,
-    y: 1.24,
-    w: 8.7,
-    h: 1.24,
-    valign: 'middle',
+    x: 0.46,
+    y: 1.02,
+    w: 5.5,
+    h: 1.55,
+    valign: 'top',
     margin: 0,
   });
 
-  // 3 clean bordered cards at y=2.86
-  s3.addShape('rect', {
-    x: 0.45,
-    y: 2.86,
-    w: 2.9,
-    h: 1.75,
-    fill: { color: 'FFFFFF' },
-    line: { color: PURPLE_PRIMARY, width: 1.2 },
-  });
+  // Column 1: New Referring Domains (borderless matching Bloomington Slide 3)
   const newListRuns: PptxGenJS.TextProps[] = [
     {
       text: 'New Referring Domains:',
@@ -442,25 +444,18 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
     topNew.forEach((d) => {
       newListRuns.push({
         text: d,
-        options: { fontSize: 12, color: BODY_GRAY, fontFace: 'Arial', breakLine: true, paraSpaceAfter: 3 },
+        options: { fontSize: 12.5, color: BODY_GRAY, fontFace: 'Arial', breakLine: true, paraSpaceAfter: 3 },
       });
     });
   } else {
     newListRuns.push({
       text: 'None identified',
-      options: { fontSize: 12, color: BODY_GRAY, fontFace: 'Arial', italic: true },
+      options: { fontSize: 12.5, color: BODY_GRAY, fontFace: 'Arial', italic: true },
     });
   }
-  s3.addText(newListRuns, { x: 0.6, y: 2.98, w: 2.6, h: 1.52, valign: 'top', margin: 0 });
+  s3.addText(newListRuns, { x: 0.44, y: 3.03, w: 2.75, h: 1.55, valign: 'top', margin: 0 });
 
-  s3.addShape('rect', {
-    x: 3.55,
-    y: 2.86,
-    w: 2.85,
-    h: 1.75,
-    fill: { color: 'FFFFFF' },
-    line: { color: PURPLE_PRIMARY, width: 1.2 },
-  });
+  // Column 2: Lost Referring Domains
   const lostListRuns: PptxGenJS.TextProps[] = [
     {
       text: 'Lost Referring Domains:',
@@ -472,30 +467,23 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
     topLost.forEach((d) => {
       lostListRuns.push({
         text: d,
-        options: { fontSize: 12, color: BODY_GRAY, fontFace: 'Arial', breakLine: true, paraSpaceAfter: 3 },
+        options: { fontSize: 12.5, color: BODY_GRAY, fontFace: 'Arial', breakLine: true, paraSpaceAfter: 3 },
       });
     });
   } else {
     lostListRuns.push({
       text: 'None identified',
-      options: { fontSize: 12, color: BODY_GRAY, fontFace: 'Arial', italic: true },
+      options: { fontSize: 12.5, color: BODY_GRAY, fontFace: 'Arial', italic: true },
     });
   }
-  s3.addText(lostListRuns, { x: 3.7, y: 2.98, w: 2.55, h: 1.52, valign: 'top', margin: 0 });
+  s3.addText(lostListRuns, { x: 3.36, y: 3.03, w: 2.65, h: 1.55, valign: 'top', margin: 0 });
 
-  s3.addShape('rect', {
-    x: 6.6,
-    y: 2.86,
-    w: 2.95,
-    h: 1.75,
-    fill: { color: 'FFFFFF' },
-    line: { color: PURPLE_PRIMARY, width: 1.2 },
-  });
+  // Column 3: Backlinks Gained/Lost
   s3.addText('Backlinks Gained/Lost:', {
-    x: 6.75,
-    y: 2.98,
-    w: 2.65,
-    h: 0.3,
+    x: 6.2,
+    y: 3.03,
+    w: 2.8,
+    h: 0.32,
     bold: true,
     fontSize: 13,
     color: PURPLE_PRIMARY,
@@ -523,24 +511,24 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
     },
   ];
   statRows.forEach((row, idx) => {
-    const ry = 3.36 + idx * 0.32;
+    const ry = 3.38 + idx * 0.28;
     s3.addText(row.label, {
-      x: 6.75,
+      x: 6.2,
       y: ry,
       w: 1.4,
       h: 0.26,
-      fontSize: 12,
+      fontSize: 12.5,
       bold: Boolean(row.bold),
       color: row.color ?? BODY_GRAY,
       fontFace: 'Arial',
       margin: 0,
     });
     s3.addText(row.value, {
-      x: 8.2,
+      x: 7.65,
       y: ry,
-      w: 1.2,
+      w: 1.1,
       h: 0.26,
-      fontSize: 12,
+      fontSize: 12.5,
       bold: Boolean(row.bold),
       color: row.color ?? BODY_GRAY,
       fontFace: 'Arial',
@@ -551,18 +539,19 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
 
   s3.addText(
     [
-      { text: 'Full list of New and Lost ', options: { fontSize: 12, color: BODY_GRAY, fontFace: 'Arial' } },
-      { text: 'referring domains', options: { fontSize: 12, color: TEAL_LINK, underline: { style: 'sng' }, fontFace: 'Arial' } },
+      { text: 'Full list of New and Lost ', options: { fontSize: 12.5, color: BODY_GRAY, fontFace: 'Arial' } },
+      { text: 'referring domains', options: { fontSize: 12.5, color: TEAL_LINK, underline: { style: 'sng' }, fontFace: 'Arial' } },
       { text: ` (${refDomainsFilename}).`, options: { fontSize: 10.5, color: '64748B', fontFace: 'Arial' } },
     ],
-    { x: 0.45, y: 4.88, w: 7.4, h: 0.38, margin: 0 }
+    { x: 0.46, y: 4.63, w: 6.9, h: 0.4, margin: 0 }
   );
 
   // =========================================================================
-  // SLIDE 4: AI Visibility Report — Overview / Uploaded Snapshot + Right Guide
+  // SLIDE 4: AI Visibility Progress — Framed PDF/Screenshot or KPI Overview
   // =========================================================================
   const s4 = pptx.addSlide();
-  addTemplateHeaderAndWatermark(s4, 'AI Visibility Report');
+  addTemplateChrome(s4, 4, { showBottomRightGears: false });
+  addSlideTitle(s4, 'AI Visibility Progress', { x: 2.31, w: 4.5 });
 
   const s4Img = payload.aiVisibility.slide4Image;
   if (s4Img?.dataUrl) {
@@ -571,49 +560,43 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
     const ai = payload.aiVisibility;
     const scoreMeets = ai.visibilityScorePct >= 30;
     const sentimentVal = ai.brandSentimentScore;
-    const sentimentDisplay =
-      sentimentVal === null
-        ? '—'
-        : sentimentVal >= 58
-          ? 'Above Average'
-          : sentimentVal >= 45
-            ? 'Average'
-            : 'Below Average';
+    const sentimentTag =
+      sentimentVal === null ? '—' : sentimentVal >= 58 ? 'Positive' : sentimentVal >= 45 ? 'Good / Factual' : 'Needs Review';
 
     const kpis: Array<{ title: string; value: string; badge: string; badgeColor: string; sub: string }> = [
       {
-        title: 'VISIBILITY SCORE',
+        title: 'AI Visibility',
         value: `${ai.visibilityScorePct.toFixed(1)}%`,
         badge: scoreMeets ? 'Target >30% Met' : 'Target >30%',
         badgeColor: scoreMeets ? '15803D' : 'B45309',
         sub: `${ai.brandMentions.toLocaleString()} total AI mentions`,
       },
       {
-        title: 'BRAND SENTIMENT',
+        title: 'Brand Reputation',
         value: sentimentVal !== null ? `${Math.round(sentimentVal)}` : '—',
-        badge: sentimentDisplay,
-        badgeColor: sentimentVal !== null && sentimentVal >= 45 ? '15803D' : 'B91C1C',
-        sub: '50 = Average / Factual Reference',
+        badge: sentimentTag,
+        badgeColor: sentimentVal !== null && sentimentVal >= 50 ? '15803D' : '475569',
+        sub: '50 = Neutral Factual Baseline',
       },
       {
-        title: 'BRAND MENTIONS',
+        title: 'Brand Mentions',
         value: ai.brandMentions.toLocaleString(),
         badge: '4 Platforms',
         badgeColor: PURPLE_PRIMARY,
-        sub: 'ChatGPT • AI Mode • Gemini • AI Overview',
+        sub: 'Gemini • AI Mode • ChatGPT • AI Overview',
       },
       {
-        title: 'PAGES CITED',
+        title: 'Pages Cited',
         value: ai.pagesCited.toLocaleString(),
         badge: 'Cited URLs',
         badgeColor: '0369A1',
-        sub: 'Unique source URLs grounding answers',
+        sub: 'Source URLs grounding AI answers',
       },
     ];
 
     kpis.forEach((k, idx) => {
       const cx = idx % 2 === 0 ? 0.22 : 3.36;
-      const cy = idx < 2 ? 1.32 : 3.25;
+      const cy = idx < 2 ? 1.25 : 3.18;
       s4.addShape('roundRect', {
         x: cx,
         y: cy,
@@ -628,16 +611,16 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
         y: cy + 0.14,
         w: 2.6,
         h: 0.25,
-        fontSize: 9.5,
+        fontSize: 10.5,
         bold: true,
-        color: '64748B',
+        color: '475569',
         fontFace: 'Arial',
         margin: 0,
       });
       s4.addText(k.value, {
         x: cx + 0.18,
         y: cy + 0.44,
-        w: 1.45,
+        w: 1.4,
         h: 0.62,
         fontSize: 28,
         bold: true,
@@ -662,7 +645,7 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
         y: cy + 1.24,
         w: 2.62,
         h: 0.3,
-        fontSize: 8.5,
+        fontSize: 9,
         color: '64748B',
         fontFace: 'Arial',
         margin: 0,
@@ -670,12 +653,11 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
     });
   }
 
-  // Right purple-bordered "How to Read This Report:" box (matching Slide 5 of user's template)
   s4.addShape('roundRect', {
-    x: 6.63,
-    y: 1.06,
+    x: 6.64,
+    y: 0.88,
     w: 3.23,
-    h: 4.38,
+    h: 4.36,
     rectRadius: 0.12,
     fill: { color: 'FFFFFF' },
     line: { color: PURPLE_BORDER, width: 1.5 },
@@ -686,7 +668,7 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
       { text: 'How to Read This Report:', options: { bold: true, fontSize: 8, color: DARK_TEXT, fontFace: 'Arial', breakLine: true, paraSpaceAfter: 4 } },
       { text: 'VISIBILITY SCORE: ', options: { bold: true, fontSize: 6.5, color: '000000', fontFace: 'Arial' } },
       {
-        text: 'Every week we monitor each AI using 50 queries.  While there are literally an infinite number of queries that can be monitored, we have selected 50 as a sampling to represent typical questions guests may ask, such as: "What are the best hotels around [location name]?" or "What hotels give me easy access to [location name]?"  This list is fixed and cannot be modified at this time.  ',
+        text: 'Every week we monitor each AI using 20 queries.  While there are literally an infinite number of queries that can be monitored, we have selected a sampling to represent typical questions guests may ask, such as: "What are the best hotels around [location name]?" or "What hotels give me easy access to [location name]?"  This list is fixed and cannot be modified at this time.  ',
         options: { fontSize: 6.5, color: '000000', fontFace: 'Arial' },
       },
       {
@@ -695,7 +677,7 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
       },
       { text: 'BRAND SENTIMENT: ', options: { bold: true, fontSize: 6.5, color: '000000', fontFace: 'Arial' } },
       {
-        text: 'We monitor the positive/neutral/negative connotations of the AI responses we receive that mention your property.  "Low/Below Average" indicates the AI is using more negative references to you than neutral or positive - e.g. "many people note the hotel is too far from [xyz]".  "Average" indicates the AI is using mostly factual references to you in its answers - e.g. "the hotel is 2 blocks from [xyz] and offers free parking."  "Above Average" or better indicates mostly positive references to you in its answers - e.g., "the hotel offers the best views of [xyz]."',
+        text: 'We monitor the positive/neutral/negative connotations of the AI responses we receive that mention your property.  The farther from 50 you get indicates the AI is using more negative references to you than neutral or positive - e.g. "many people note the hotel is too far from [xyz]".  The closer to 50 indicates the AI is using mostly factual references to you in its answers - e.g. "the hotel is 2 blocks from [xyz] and offers free parking."  The farther above 50 indicates mostly positive references to you in its answers - e.g., "the hotel offers the best views of [xyz]."',
         options: { fontSize: 6.5, color: '000000', fontFace: 'Arial', breakLine: true, paraSpaceAfter: 5 },
       },
       { text: 'BRAND MENTIONS: ', options: { bold: true, fontSize: 6.5, color: '000000', fontFace: 'Arial' } },
@@ -710,20 +692,21 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
       },
     ],
     {
-      x: 6.71,
-      y: 1.12,
+      x: 6.72,
+      y: 0.94,
       w: 3.07,
-      h: 4.26,
+      h: 4.24,
       valign: 'top',
       margin: 0,
     }
   );
 
   // =========================================================================
-  // SLIDE 5: AI Visibility Report — Share of Voice & Top 10 Cited Domains
+  // SLIDE 5: AI Visibility Progress — Share of Voice & Top 10 Cited Domains
   // =========================================================================
   const s5 = pptx.addSlide();
-  addTemplateHeaderAndWatermark(s5, 'AI Visibility Report');
+  addTemplateChrome(s5, 5, { showBottomRightGears: false });
+  addSlideTitle(s5, 'AI Visibility Progress', { x: 2.31, w: 4.5 });
 
   const s5Img = payload.aiVisibility.slide5Image;
   if (s5Img?.dataUrl) {
@@ -733,7 +716,7 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
       x: 0.17,
       y: 1.25,
       w: 3.1,
-      h: 3.9,
+      h: 3.7,
       rectRadius: 0.08,
       fill: { color: 'FFFFFF' },
       line: { color: 'E2E8F0', width: 1 },
@@ -753,8 +736,8 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
     const sovList = payload.aiVisibility.shareOfVoice.slice(0, 8);
     const sovRows: PptxGenJS.TableRow[] = [
       [
-        { text: 'BRAND', options: { fill: { color: LAVENDER_HEADER }, bold: true, fontSize: 8.5, color: '111111', fontFace: 'Arial' } },
-        { text: 'SHARE', options: { fill: { color: LAVENDER_HEADER }, bold: true, fontSize: 8.5, color: '111111', fontFace: 'Arial', align: 'right' } },
+        { text: 'BRAND', options: { fill: { color: TABLE_HEADER_GRAY }, bold: true, fontSize: 8.5, color: '1E293B', fontFace: 'Arial' } },
+        { text: 'SHARE', options: { fill: { color: TABLE_HEADER_GRAY }, bold: true, fontSize: 8.5, color: '1E293B', fontFace: 'Arial', align: 'right' } },
       ],
     ];
     if (sovList.length > 0) {
@@ -792,7 +775,7 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
       x: 3.39,
       y: 1.25,
       w: 3.13,
-      h: 3.9,
+      h: 3.7,
       rectRadius: 0.08,
       fill: { color: 'FFFFFF' },
       line: { color: 'E2E8F0', width: 1 },
@@ -812,8 +795,8 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
     const citedList = payload.aiVisibility.top10CitedDomains.slice(0, 10);
     const citedRows: PptxGenJS.TableRow[] = [
       [
-        { text: 'DOMAIN', options: { fill: { color: LAVENDER_HEADER }, bold: true, fontSize: 8.5, color: '111111', fontFace: 'Arial' } },
-        { text: 'CITATIONS', options: { fill: { color: LAVENDER_HEADER }, bold: true, fontSize: 8.5, color: '111111', fontFace: 'Arial', align: 'right' } },
+        { text: 'DOMAIN', options: { fill: { color: TABLE_HEADER_GRAY }, bold: true, fontSize: 8.5, color: '1E293B', fontFace: 'Arial' } },
+        { text: 'CITATIONS', options: { fill: { color: TABLE_HEADER_GRAY }, bold: true, fontSize: 8.5, color: '1E293B', fontFace: 'Arial', align: 'right' } },
       ],
     ];
     if (citedList.length > 0) {
@@ -834,17 +817,17 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
       y: 1.7,
       w: 2.93,
       colW: [2.13, 0.8],
-      rowH: 0.29,
+      rowH: 0.28,
       border: { type: 'solid', pt: 0.5, color: BORDER_SUBTLE },
       margin: [0.02, 0.06, 0.02, 0.06],
     });
   }
 
   s5.addShape('roundRect', {
-    x: 6.64,
-    y: 0.97,
+    x: 6.68,
+    y: 0.72,
     w: 3.23,
-    h: 4.5,
+    h: 4.57,
     rectRadius: 0.12,
     fill: { color: 'FFFFFF' },
     line: { color: PURPLE_BORDER, width: 1.5 },
@@ -865,20 +848,21 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
       },
     ],
     {
-      x: 6.72,
-      y: 1.05,
+      x: 6.76,
+      y: 0.8,
       w: 3.07,
-      h: 4.34,
+      h: 4.4,
       valign: 'top',
       margin: 0,
     }
   );
 
   // =========================================================================
-  // SLIDE 6: AI Visibility Report — Topic Performance & Visibility Score
+  // SLIDE 6: AI Visibility Progress — Topic Performance & Visibility Score
   // =========================================================================
   const s6 = pptx.addSlide();
-  addTemplateHeaderAndWatermark(s6, 'AI Visibility Report');
+  addTemplateChrome(s6, 6, { showBottomRightGears: false });
+  addSlideTitle(s6, 'AI Visibility Progress', { x: 2.31, w: 4.5 });
 
   const s6Img = payload.aiVisibility.slide6Image;
   if (s6Img?.dataUrl) {
@@ -888,7 +872,7 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
       x: 0.17,
       y: 1.25,
       w: 6.35,
-      h: 3.9,
+      h: 3.7,
       rectRadius: 0.08,
       fill: { color: 'FFFFFF' },
       line: { color: 'E2E8F0', width: 1 },
@@ -908,9 +892,9 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
     const topicList = payload.aiVisibility.topicScores.slice(0, 10);
     const topicRows: PptxGenJS.TableRow[] = [
       [
-        { text: 'TOPIC', options: { fill: { color: LAVENDER_HEADER }, bold: true, fontSize: 9.5, color: '111111', fontFace: 'Arial' } },
-        { text: 'VISIBILITY SCORE', options: { fill: { color: LAVENDER_HEADER }, bold: true, fontSize: 9.5, color: '111111', fontFace: 'Arial', align: 'center' } },
-        { text: 'TARGET (>30%)', options: { fill: { color: LAVENDER_HEADER }, bold: true, fontSize: 9.5, color: '111111', fontFace: 'Arial', align: 'center' } },
+        { text: 'Topic / Guest Query Theme', options: { fill: { color: TABLE_HEADER_GRAY }, bold: true, fontSize: 9.5, color: '111111', fontFace: 'Arial' } },
+        { text: 'Visibility Score', options: { fill: { color: TABLE_HEADER_GRAY }, bold: true, fontSize: 9.5, color: '111111', fontFace: 'Arial', align: 'center' } },
+        { text: 'Target (>30%)', options: { fill: { color: TABLE_HEADER_GRAY }, bold: true, fontSize: 9.5, color: '111111', fontFace: 'Arial', align: 'center' } },
       ],
     ];
 
@@ -942,17 +926,17 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
       y: 1.72,
       w: 6.07,
       colW: [3.62, 1.25, 1.2],
-      rowH: 0.3,
+      rowH: 0.29,
       border: { type: 'solid', pt: 0.5, color: BORDER_SUBTLE },
       margin: [0.03, 0.08, 0.03, 0.08],
     });
   }
 
   s6.addShape('roundRect', {
-    x: 6.64,
-    y: 0.97,
+    x: 6.68,
+    y: 0.72,
     w: 3.23,
-    h: 4.5,
+    h: 4.57,
     rectRadius: 0.12,
     fill: { color: 'FFFFFF' },
     line: { color: PURPLE_BORDER, width: 1.5 },
@@ -977,10 +961,10 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
       },
     ],
     {
-      x: 6.72,
-      y: 1.12,
+      x: 6.76,
+      y: 0.96,
       w: 3.07,
-      h: 4.2,
+      h: 4.18,
       valign: 'top',
       margin: 0,
     }
