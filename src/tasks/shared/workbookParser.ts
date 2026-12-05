@@ -52,6 +52,9 @@ export function readWorkbookMatrix(buffer: Buffer, filename: string): unknown[][
     throw new Error('Uploaded workbook contains no worksheets.');
   }
   const sheet = workbook.Sheets[firstSheetName];
+  if (!sheet) {
+    throw new Error(`Worksheet "${firstSheetName}" could not be read.`);
+  }
   const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: '' });
   if (matrix.length < 2) {
     throw new Error(`File "${filename}" does not contain enough rows.`);
@@ -68,7 +71,9 @@ export function detectHeaderRow(
   requiredKeys: string[]
 ): { headerRowIdx: number; detectedColumns: Record<string, number> } {
   for (let i = 0; i < Math.min(5, matrix.length); i++) {
-    const row = matrix[i].map(normalizeHeader);
+    const rawRow = matrix[i];
+    if (!rawRow) continue;
+    const row = rawRow.map(normalizeHeader);
     const hasAllRequired = requiredKeys.every((reqKey) => {
       const candidates = aliases[reqKey] ?? [];
       return row.some((cell) => candidates.includes(cell));

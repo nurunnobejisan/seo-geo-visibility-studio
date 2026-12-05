@@ -57,13 +57,18 @@ export const PROPERTY_PRESETS: PropertyPreset[] = [
 ];
 
 export function buildDemoReportPayload(slugOrName?: string): FinalSeoGeoPayload {
+  const defaultPreset = PROPERTY_PRESETS[0];
+  if (!defaultPreset) {
+    throw new Error('PROPERTY_PRESETS must contain at least one property preset.');
+  }
   const preset =
     PROPERTY_PRESETS.find(
       (p) =>
         p.slug === slugOrName ||
         p.propertyName.toLowerCase() === (slugOrName ?? '').toLowerCase()
-    ) ?? PROPERTY_PRESETS[0];
+    ) ?? defaultPreset;
 
+  const marketCity = (preset.market.split(',')[0] ?? preset.market).toLowerCase();
   const startBl = preset.defaultBaseline.startBacklinks;
   const endBl = startBl + 184;
   const startRd = preset.defaultBaseline.startRefDomains;
@@ -75,14 +80,14 @@ export function buildDemoReportPayload(slugOrName?: string): FinalSeoGeoPayload 
     topKeywords: [
       { keyword: `${preset.propertyName.toLowerCase()}`, ranking: 1, volume: 1900, positionGain: 4 },
       { keyword: `hotels in ${preset.market.toLowerCase()}`, ranking: 4, volume: 3600, positionGain: 7 },
-      { keyword: `extended stay hotel ${preset.market.split(',')[0].toLowerCase()}`, ranking: 3, volume: 880, positionGain: 9 },
-      { keyword: `pet friendly hotel ${preset.market.split(',')[0].toLowerCase()}`, ranking: 5, volume: 720, positionGain: 6 },
-      { keyword: `hotels with breakfast ${preset.market.split(',')[0].toLowerCase()}`, ranking: 6, volume: 590, positionGain: 11 },
-      { keyword: `business hotel near ${preset.market.split(',')[0].toLowerCase()}`, ranking: 7, volume: 480, positionGain: 5 },
-      { keyword: `suite hotel ${preset.market.split(',')[0].toLowerCase()}`, ranking: 4, volume: 390, positionGain: 4 },
-      { keyword: `meeting space hotel ${preset.market.split(',')[0].toLowerCase()}`, ranking: 8, volume: 260, positionGain: 8 },
-      { keyword: `group block hotel ${preset.market.split(',')[0].toLowerCase()}`, ranking: 9, volume: 210, positionGain: 6 },
-      { keyword: `weekend stay ${preset.market.split(',')[0].toLowerCase()}`, ranking: 10, volume: 320, positionGain: 5 },
+      { keyword: `extended stay hotel ${marketCity}`, ranking: 3, volume: 880, positionGain: 9 },
+      { keyword: `pet friendly hotel ${marketCity}`, ranking: 5, volume: 720, positionGain: 6 },
+      { keyword: `hotels with breakfast ${marketCity}`, ranking: 6, volume: 590, positionGain: 11 },
+      { keyword: `business hotel near ${marketCity}`, ranking: 7, volume: 480, positionGain: 5 },
+      { keyword: `suite hotel ${marketCity}`, ranking: 4, volume: 390, positionGain: 4 },
+      { keyword: `meeting space hotel ${marketCity}`, ranking: 8, volume: 260, positionGain: 8 },
+      { keyword: `group block hotel ${marketCity}`, ranking: 9, volume: 210, positionGain: 6 },
+      { keyword: `weekend stay ${marketCity}`, ranking: 10, volume: 320, positionGain: 5 },
     ],
     backlinks: {
       propertyName: preset.propertyName,

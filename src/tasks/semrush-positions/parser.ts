@@ -41,7 +41,9 @@ export function parseSemrushPositions(buffer: Buffer, filename: string): Positio
     ['keyword', 'position']
   );
 
-  if (headerRowIdx === -1) {
+  const keywordCol = cols.keyword;
+  const positionCol = cols.position;
+  if (headerRowIdx === -1 || keywordCol === undefined || positionCol === undefined) {
     throw new Error(
       'Invalid file format: Missing required Semrush Organic Positions columns ("Keyword" and "Position").'
     );
@@ -52,35 +54,43 @@ export function parseSemrushPositions(buffer: Buffer, filename: string): Positio
     detectedColumns[k] = String(v);
   }
 
-  if (!('searchVolume' in cols)) {
+  const previousPositionCol = cols.previousPosition;
+  const searchVolumeCol = cols.searchVolume;
+  const keywordDifficultyCol = cols.keywordDifficulty;
+  const cpcCol = cols.cpc;
+  const urlCol = cols.url;
+  const positionTypeCol = cols.positionType;
+
+  if (searchVolumeCol === undefined) {
     warnings.push('Column "Search Volume" was not found; volume fields will remain blank.');
   }
-  if (!('keywordDifficulty' in cols)) {
+  if (keywordDifficultyCol === undefined) {
     warnings.push('Column "Keyword Difficulty" was not found; difficulty fields will remain blank.');
   }
-  if (!('cpc' in cols)) {
+  if (cpcCol === undefined) {
     warnings.push('Column "CPC" was not found; CPC fields will remain blank.');
   }
 
   const rows: RawPositionRow[] = [];
   for (let r = headerRowIdx + 1; r < matrix.length; r++) {
     const line = matrix[r];
-    const keyword = String(line[cols.keyword] ?? '').trim();
-    const ranking = parseCleanNumber(line[cols.position]);
+    if (!line) continue;
+    const keyword = String(line[keywordCol] ?? '').trim();
+    const ranking = parseCleanNumber(line[positionCol]);
     if (!keyword || ranking === null || ranking <= 0) continue;
 
     rows.push({
       keyword,
       ranking,
       previousRanking:
-        'previousPosition' in cols ? parseCleanNumber(line[cols.previousPosition]) : null,
-      volume: 'searchVolume' in cols ? parseCleanNumber(line[cols.searchVolume]) : null,
+        previousPositionCol !== undefined ? parseCleanNumber(line[previousPositionCol]) : null,
+      volume: searchVolumeCol !== undefined ? parseCleanNumber(line[searchVolumeCol]) : null,
       keywordDifficulty:
-        'keywordDifficulty' in cols ? parseCleanNumber(line[cols.keywordDifficulty]) : null,
-      cpc: 'cpc' in cols ? parseCleanCurrency(line[cols.cpc]) : null,
-      url: 'url' in cols ? String(line[cols.url] ?? '').trim() : '',
+        keywordDifficultyCol !== undefined ? parseCleanNumber(line[keywordDifficultyCol]) : null,
+      cpc: cpcCol !== undefined ? parseCleanCurrency(line[cpcCol]) : null,
+      url: urlCol !== undefined ? String(line[urlCol] ?? '').trim() : '',
       positionType:
-        'positionType' in cols ? String(line[cols.positionType] ?? '').trim() : '',
+        positionTypeCol !== undefined ? String(line[positionTypeCol] ?? '').trim() : '',
     });
   }
 

@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
+  AiVisibilityExtractedTextRequestSchema,
+  AiVisibilitySummaryRebuildRequestSchema,
+  formatZodError,
+} from '@/lib/schemas';
+import {
   rebuildAiVisibilityWorkbookFromSummary,
   runAiVisibilityFromExtractedText,
   runAiVisibilityMultiInputTask,
 } from '@/tasks/ai-visibility';
-import { AiVisibilitySummary } from '@/tasks/ai-visibility/transformer';
 import { MediaInputFile } from '@/tasks/ai-visibility/mediaExtractor';
 
 export const runtime = 'nodejs';
@@ -15,18 +19,14 @@ export async function POST(req: NextRequest) {
 
     // Mode A: JSON (either verified summary rebuild OR client-extracted PDF/OCR text)
     if (contentType.includes('application/json')) {
-      const body = (await req.json()) as {
-        summary?: AiVisibilitySummary;
-        propertyName?: string;
-        extractedText?: string;
-        filename?: string;
-      };
+      const rawBody: unknown = await req.json();
 
-      if (typeof body.extractedText === 'string' && body.propertyName?.trim()) {
+      const extractedParsed = AiVisibilityExtractedTextRequestSchema.safeParse(rawBody);
+      if (extractedParsed.success) {
         const result = await runAiVisibilityFromExtractedText({
-          propertyName: body.propertyName,
-          extractedText: body.extractedText,
-          filename: body.filename || 'document.pdf',
+          propertyName: extractedParsed.data.propertyName,
+          extractedText: extractedParsed.data.extractedText,
+          filename: extractedParsed.data.filename || 'document.pdf',
         });
         return NextResponse.json({
           outputFilename: result.outputFilename,
@@ -37,13 +37,15 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      if (!body.summary?.propertyName?.trim()) {
+      const rebuildParsed = AiVisibilitySummaryRebuildRequestSchema.safeParse(rawBody);
+      if (!rebuildParsed.success) {
         return NextResponse.json(
-          { error: 'Please provide a valid property summary.' },
+          { error: formatZodError(rebuildParsed.error) },
           { status: 400 }
         );
       }
-      const rebuilt = await rebuildAiVisibilityWorkbookFromSummary(body.summary);
+
+      const rebuilt = await rebuildAiVisibilityWorkbookFromSummary(rebuildParsed.data.summary);
       return NextResponse.json({
         outputFilename: rebuilt.outputFilename,
         summary: rebuilt.summary,

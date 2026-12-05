@@ -1,20 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { FinalSeoGeoPayload } from '@/tasks/final-report/deckBuilder';
+import { FinalSeoGeoPayloadSchema, formatZodError } from '@/lib/schemas';
 import { runFinalReportTask } from '@/tasks/final-report';
 
 export const runtime = 'nodejs';
 
 export async function POST(req: NextRequest) {
   try {
-    const payload = (await req.json()) as FinalSeoGeoPayload;
-    if (!payload?.propertyName?.trim()) {
+    const rawBody: unknown = await req.json();
+    const parsed = FinalSeoGeoPayloadSchema.safeParse(rawBody);
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: 'Please select a property before generating the Final SEO/GEO Report.' },
+        { error: formatZodError(parsed.error) },
         { status: 400 }
       );
     }
 
-    const result = await runFinalReportTask({ payload });
+    const result = await runFinalReportTask({ payload: parsed.data });
 
     return new NextResponse(new Uint8Array(result.pptxBuffer), {
       status: 200,

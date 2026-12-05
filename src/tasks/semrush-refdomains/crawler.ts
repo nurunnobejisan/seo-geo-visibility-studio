@@ -112,7 +112,7 @@ export async function crawlAndValidateDomain(
       }
 
       const titleMatch = htmlSnippet.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-      const pageTitle = titleMatch
+      const pageTitle = titleMatch?.[1]
         ? titleMatch[1].replace(/\s+/g, ' ').trim().slice(0, 140)
         : '';
 
@@ -152,6 +152,7 @@ export async function crawlDomainsBatch(
     while (cursor < unique.length) {
       const idx = cursor++;
       const domain = unique[idx];
+      if (!domain) continue;
       const res = await validator(domain);
       results.set(domain, res);
       completed++;

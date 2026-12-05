@@ -200,7 +200,9 @@ describe('Step 2: Semrush Referring Domains Pipeline', () => {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(res.xlsxBuffer as unknown as ArrayBuffer);
     expect(wb.worksheets.map((w) => w.name)).toEqual(['Referring Domains']);
-    const headerRow = wb.worksheets[0].getRow(1).values as unknown[];
+    const sheet = wb.worksheets[0];
+    expect(sheet).toBeDefined();
+    const headerRow = sheet?.getRow(1).values as unknown[];
     expect(headerRow.slice(1)).toEqual([
       'Domain ascore',
       'Domain',
@@ -208,7 +210,7 @@ describe('Step 2: Semrush Referring Domains Pipeline', () => {
       'First seen',
       'Last seen',
     ]);
-    const firstRow = wb.worksheets[0].getRow(2).values as unknown[];
+    const firstRow = sheet?.getRow(2).values as unknown[];
     expect(firstRow.slice(1)).toEqual([58, 'visitdetroit.com', 6, '2025-03-01', '2025-11-10']);
   });
 

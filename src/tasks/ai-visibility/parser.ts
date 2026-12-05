@@ -80,20 +80,31 @@ export function parseAiVisibilityWorkbook(
 
   for (const sheetName of workbook.SheetNames) {
     const sheet = workbook.Sheets[sheetName];
+    if (!sheet) continue;
     const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: '' });
     if (matrix.length < 2) continue;
 
     // 1. Check if this sheet is a prompt-level AI audit table
     const promptMatch = detectHeaderRow(matrix, AI_HEADER_ALIASES, ['prompt']);
-    if (promptMatch.headerRowIdx !== -1) {
+    const promptCol = promptMatch.detectedColumns.prompt;
+    if (promptMatch.headerRowIdx !== -1 && promptCol !== undefined) {
       const cols = promptMatch.detectedColumns;
+      const citedUrlCol = cols.citedUrl;
+      const citedDomainCol = cols.citedDomain;
+      const mentionedCol = cols.mentioned;
+      const mentionsCountCol = cols.mentionsCount;
+      const topicCol = cols.topic;
+      const platformCol = cols.platform;
+      const sentimentCol = cols.sentiment;
+
       for (let r = promptMatch.headerRowIdx + 1; r < matrix.length; r++) {
         const line = matrix[r];
-        const prompt = String(line[cols.prompt] ?? '').trim();
+        if (!line) continue;
+        const prompt = String(line[promptCol] ?? '').trim();
         if (!prompt) continue;
 
-        const urls = 'citedUrl' in cols ? splitList(line[cols.citedUrl]) : [];
-        const rawDomains = 'citedDomain' in cols ? splitList(line[cols.citedDomain]) : [];
+        const urls = citedUrlCol !== undefined ? splitList(line[citedUrlCol]) : [];
+        const rawDomains = citedDomainCol !== undefined ? splitList(line[citedDomainCol]) : [];
         const derivedDomains = urls.map((u) => cleanDomain(u)).filter((d) => d.includes('.'));
         const citedDomains = Array.from(
           new Set([
@@ -103,21 +114,25 @@ export function parseAiVisibilityWorkbook(
         );
 
         const mentioned =
-          'mentioned' in cols
-            ? parseBooleanFlag(line[cols.mentioned])
-            : ('mentionsCount' in cols ? (parseCleanNumber(line[cols.mentionsCount]) ?? 0) > 0 : false);
+          mentionedCol !== undefined
+            ? parseBooleanFlag(line[mentionedCol])
+            : mentionsCountCol !== undefined
+              ? (parseCleanNumber(line[mentionsCountCol]) ?? 0) > 0
+              : false;
 
         const mentionsCount =
-          'mentionsCount' in cols
-            ? (parseCleanNumber(line[cols.mentionsCount]) ?? (mentioned ? 1 : 0))
-            : (mentioned ? 1 : 0);
+          mentionsCountCol !== undefined
+            ? (parseCleanNumber(line[mentionsCountCol]) ?? (mentioned ? 1 : 0))
+            : mentioned
+              ? 1
+              : 0;
 
         promptRows.push({
           prompt,
-          topic: 'topic' in cols ? String(line[cols.topic] ?? '').trim() || 'General Stay' : 'General Stay',
-          platform: 'platform' in cols ? String(line[cols.platform] ?? '').trim() || 'AI Search' : 'AI Search',
+          topic: topicCol !== undefined ? String(line[topicCol] ?? '').trim() || 'General Stay' : 'General Stay',
+          platform: platformCol !== undefined ? String(line[platformCol] ?? '').trim() || 'AI Search' : 'AI Search',
           mentioned,
-          sentimentScore: 'sentiment' in cols ? parseSentimentValue(line[cols.sentiment]) : null,
+          sentimentScore: sentimentCol !== undefined ? parseSentimentValue(line[sentimentCol]) : null,
           mentionsCount,
           citedUrls: urls,
           citedDomains,
@@ -127,7 +142,9 @@ export function parseAiVisibilityWorkbook(
     }
 
     // 2. Check if this sheet is a Competitor Share of Voice table
-    const header0 = matrix[0].map(normalizeHeader);
+    const firstRow = matrix[0];
+    if (!firstRow) continue;
+    const header0 = firstRow.map(normalizeHeader);
     const hasCompetitorCol = header0.some((h) => AI_HEADER_ALIASES.competitor.includes(h));
     const hasMentionsCol = header0.some((h) =>
       ['mentions', 'brand mentions', 'share of voice', 'sov', 'sov %'].includes(h)
@@ -140,12 +157,14 @@ export function parseAiVisibilityWorkbook(
       const clientIdx = header0.findIndex((h) => ['is client', 'client', 'target'].includes(h));
 
       for (let r = 1; r < matrix.length; r++) {
-        const hotelName = String(matrix[r][nameIdx] ?? '').trim();
-        const mentions = parseCleanNumber(matrix[r][valIdx]);
+        const row = matrix[r];
+        if (!row) continue;
+        const hotelName = String(row[nameIdx] ?? '').trim();
+        const mentions = parseCleanNumber(row[valIdx]);
         if (!hotelName || mentions === null) continue;
         const isClient =
           clientIdx !== -1
-            ? parseBooleanFlag(matrix[r][clientIdx])
+            ? parseBooleanFlag(row[clientIdx])
             : hotelName.toLowerCase().includes(propertyName.toLowerCase().split(' ')[0] || '');
         competitorMentions.push({ hotelName, mentions, isClient });
       }
@@ -159,8 +178,10 @@ export function parseAiVisibilityWorkbook(
       const dIdx = header0.findIndex((h) => ['domain', 'cited domain', 'source'].includes(h));
       const cIdx = header0.findIndex((h) => ['citations', 'count', 'mentions'].includes(h));
       for (let r = 1; r < matrix.length; r++) {
-        const domain = cleanDomain(String(matrix[r][dIdx] ?? ''));
-        const citations = parseCleanNumber(matrix[r][cIdx]);
+        const row = matrix[r];
+        if (!row) continue;
+        const domain = cleanDomain(String(row[dIdx] ?? ''));
+        const citations = parseCleanNumber(row[cIdx]);
         if (domain && domain.includes('.') && citations !== null) {
           explicitCitedDomains.push({ domain, citations });
         }
@@ -179,8 +200,10 @@ export function parseAiVisibilityWorkbook(
         ['visibility', 'visibility %', 'visibility score', 'score'].includes(h)
       );
       for (let r = 1; r < matrix.length; r++) {
-        const topic = String(matrix[r][tIdx] ?? '').trim();
-        const visibilityPct = parseCleanNumber(matrix[r][vIdx]);
+        const row = matrix[r];
+        if (!row) continue;
+        const topic = String(row[tIdx] ?? '').trim();
+        const visibilityPct = parseCleanNumber(row[vIdx]);
         if (topic && visibilityPct !== null) {
           explicitTopics.push({ topic, visibilityPct });
         }

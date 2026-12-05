@@ -68,7 +68,7 @@ export function StudioDropzoneCard({
     const arr = Array.from(fileList);
     if (onSelectFiles) {
       onSelectFiles(arr);
-    } else if (onSelectFile) {
+    } else if (onSelectFile && arr[0]) {
       onSelectFile(arr[0]);
     }
   }

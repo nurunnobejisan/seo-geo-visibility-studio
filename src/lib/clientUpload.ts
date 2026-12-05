@@ -134,7 +134,10 @@ function computeCanvasFingerprint(canvas: HTMLCanvasElement): number[] {
   const imgData = ctx.getImageData(0, 0, 16, 16).data;
   const gray: number[] = [];
   for (let i = 0; i < imgData.length; i += 4) {
-    gray.push(Math.round(0.299 * imgData[i] + 0.587 * imgData[i + 1] + 0.114 * imgData[i + 2]));
+    const r = imgData[i] ?? 0;
+    const g = imgData[i + 1] ?? 0;
+    const b = imgData[i + 2] ?? 0;
+    gray.push(Math.round(0.299 * r + 0.587 * g + 0.114 * b));
   }
   return gray;
 }
@@ -143,7 +146,7 @@ function areFingerprintsDuplicate(a: number[], b: number[]): boolean {
   if (a.length === 0 || a.length !== b.length) return false;
   let diffSum = 0;
   for (let i = 0; i < a.length; i++) {
-    diffSum += Math.abs(a[i] - b[i]);
+    diffSum += Math.abs((a[i] ?? 0) - (b[i] ?? 0));
   }
   return diffSum / a.length < 4.5;
 }
@@ -158,9 +161,9 @@ function samplePageBackground(
   height: number
 ): [number, number, number] {
   const idx = (Math.min(2, height - 1) * width + Math.min(2, width - 1)) * 4;
-  const r = data[idx];
-  const g = data[idx + 1];
-  const b = data[idx + 2];
+  const r = data[idx] ?? 255;
+  const g = data[idx + 1] ?? 255;
+  const b = data[idx + 2] ?? 255;
   if (r > 225 && g > 225 && b > 225) {
     return [r, g, b];
   }
@@ -199,7 +202,15 @@ function trimCanvasWhitespaceWithOffset(source: HTMLCanvasElement): {
   for (let y = 0; y < height; y += 2) {
     for (let x = 0; x < width; x += 2) {
       const idx = (y * width + x) * 4;
-      if (isPixelContent(data[idx], data[idx + 1], data[idx + 2], data[idx + 3], bg)) {
+      if (
+        isPixelContent(
+          data[idx] ?? 255,
+          data[idx + 1] ?? 255,
+          data[idx + 2] ?? 255,
+          data[idx + 3] ?? 0,
+          bg
+        )
+      ) {
         if (y < top) top = y;
         if (y > bottom) bottom = y;
         if (x < left) left = x;
@@ -291,7 +302,15 @@ function splitCanvasIntoHorizontalBands(source: HTMLCanvasElement): RawHorizonta
     let darkCount = 0;
     for (let x = xStart; x < xEnd; x++) {
       const idx = (y * width + x) * 4;
-      if (isPixelContent(data[idx], data[idx + 1], data[idx + 2], data[idx + 3], bg)) {
+      if (
+        isPixelContent(
+          data[idx] ?? 255,
+          data[idx + 1] ?? 255,
+          data[idx + 2] ?? 255,
+          data[idx + 3] ?? 0,
+          bg
+        )
+      ) {
         darkCount++;
         if (darkCount > 1) return false;
       }
@@ -318,7 +337,8 @@ function splitCanvasIntoHorizontalBands(source: HTMLCanvasElement): RawHorizonta
   const splitYs: number[] = [0];
   for (const g of gutters) {
     const mid = Math.round((g.start + g.end) / 2);
-    if (mid - splitYs[splitYs.length - 1] >= 120 && height - mid >= 110) {
+    const lastSplitY = splitYs[splitYs.length - 1] ?? 0;
+    if (mid - lastSplitY >= 120 && height - mid >= 110) {
       splitYs.push(mid);
     }
   }
@@ -332,6 +352,7 @@ function splitCanvasIntoHorizontalBands(source: HTMLCanvasElement): RawHorizonta
   for (let i = 0; i < splitYs.length - 1; i++) {
     const y0 = splitYs[i];
     const y1 = splitYs[i + 1];
+    if (y0 === undefined || y1 === undefined) continue;
     const h0 = y1 - y0;
     if (h0 < 105) continue;
     const rawBand = document.createElement('canvas');
@@ -354,13 +375,14 @@ function splitCanvasIntoHorizontalBands(source: HTMLCanvasElement): RawHorizonta
  */
 function stitchCanvasesVertically(parts: HTMLCanvasElement[], gap = 18): HTMLCanvasElement {
   const valid = parts.filter((c) => c.width > 0 && c.height > 0);
-  if (valid.length === 0) {
+  const firstValid = valid[0];
+  if (!firstValid) {
     const empty = document.createElement('canvas');
     empty.width = 1;
     empty.height = 1;
     return empty;
   }
-  if (valid.length === 1) return valid[0];
+  if (valid.length === 1) return firstValid;
 
   const targetWidth = Math.min(
     1650,
@@ -377,14 +399,14 @@ function stitchCanvasesVertically(parts: HTMLCanvasElement[], gap = 18): HTMLCan
   out.width = targetWidth;
   out.height = totalHeight;
   const ctx = out.getContext('2d');
-  if (!ctx) return valid[0];
+  if (!ctx) return firstValid;
 
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, targetWidth, totalHeight);
 
   let curY = 0;
   valid.forEach((c, idx) => {
-    const h = scaledHeights[idx];
+    const h = scaledHeights[idx] ?? c.height;
     ctx.drawImage(c, 0, 0, c.width, c.height, 0, curY, targetWidth, h);
     curY += h + gap;
   });
@@ -472,13 +494,16 @@ export async function extractPdfInBrowser(
           const str = item.str ?? '';
           let bandIdx = 0;
           if (item.transform && item.transform.length >= 6) {
-            const pt = viewport.convertToViewportPoint(item.transform[4], item.transform[5]);
-            const ty = pt[1] - trimOffsetY;
+            const tx = item.transform[4] ?? 0;
+            const tyRaw = item.transform[5] ?? 0;
+            const pt = viewport.convertToViewportPoint(tx, tyRaw);
+            const ty = (pt[1] ?? 0) - trimOffsetY;
             const foundIdx = rawBands.findIndex((b) => ty >= b.y0 && ty <= b.y1);
+            const lastBand = rawBands[rawBands.length - 1];
             if (foundIdx >= 0) bandIdx = foundIdx;
-            else if (ty > rawBands[rawBands.length - 1].y1) bandIdx = rawBands.length - 1;
+            else if (lastBand && ty > lastBand.y1) bandIdx = rawBands.length - 1;
           }
-          bandTexts[bandIdx] += str + (item.hasEOL ? '\n' : ' ');
+          bandTexts[bandIdx] = (bandTexts[bandIdx] ?? '') + str + (item.hasEOL ? '\n' : ' ');
         }
       } else {
         cleanTextParts.push(
@@ -520,9 +545,10 @@ export async function extractPdfInBrowser(
             const midY = ((line.bbox.y0 + line.bbox.y1) / 2) / Math.max(0.01, ocrScale);
             let bandIdx = rawBands.findIndex((b) => midY >= b.y0 && midY <= b.y1);
             if (bandIdx < 0) {
-              bandIdx = midY > rawBands[rawBands.length - 1].y1 ? rawBands.length - 1 : 0;
+              const lastBand = rawBands[rawBands.length - 1];
+              bandIdx = lastBand && midY > lastBand.y1 ? rawBands.length - 1 : 0;
             }
-            bandTexts[bandIdx] += line.text + '\n';
+            bandTexts[bandIdx] = (bandTexts[bandIdx] ?? '') + line.text + '\n';
           }
         } else if (ocrRes.data.text?.trim()) {
           if (bandTexts.length > 0) bandTexts[0] = ocrRes.data.text.trim();
@@ -572,17 +598,17 @@ export async function extractPdfInBrowser(
 
   // Slide 4: Overview KPIs stitched cleanly directly above Platform Visibility
   let slide4Composite: HTMLCanvasElement | null = null;
-  if (slide4KpiCanvases.length > 0 && slide4PlatformCanvases.length > 0) {
-    slide4Composite = stitchCanvasesVertically(
-      [slide4KpiCanvases[0], slide4PlatformCanvases[0]],
-      18
-    );
-  } else if (slide4FullCanvases.length > 0) {
-    slide4Composite = slide4FullCanvases[0];
-  } else if (slide4KpiCanvases.length > 0) {
-    slide4Composite = slide4KpiCanvases[0];
-  } else if (slide4PlatformCanvases.length > 0) {
-    slide4Composite = slide4PlatformCanvases[0];
+  const firstKpi = slide4KpiCanvases[0];
+  const firstPlatform = slide4PlatformCanvases[0];
+  const firstFull = slide4FullCanvases[0];
+  if (firstKpi && firstPlatform) {
+    slide4Composite = stitchCanvasesVertically([firstKpi, firstPlatform], 18);
+  } else if (firstFull) {
+    slide4Composite = firstFull;
+  } else if (firstKpi) {
+    slide4Composite = firstKpi;
+  } else if (firstPlatform) {
+    slide4Composite = firstPlatform;
   }
 
   if (slide4Composite) {
@@ -596,11 +622,12 @@ export async function extractPdfInBrowser(
   }
 
   // Slide 5: Share of Voice & Top 10 Cited Domains (stitch if split into 2 bands)
-  if (slide5Canvases.length > 0) {
+  const firstSlide5 = slide5Canvases[0];
+  if (firstSlide5) {
     const slide5Composite =
       slide5Canvases.length > 1
         ? stitchCanvasesVertically(slide5Canvases.slice(0, 2), 18)
-        : slide5Canvases[0];
+        : firstSlide5;
     uniqueImages.push({
       label: `${file.name} (Slide 5 • SOV & Cited Domains)`,
       dataUrl: encodeCanvasSharp(slide5Composite),
@@ -611,11 +638,12 @@ export async function extractPdfInBrowser(
   }
 
   // Slide 6: Topics / Prompts Visibility
-  if (slide6Canvases.length > 0) {
+  const firstSlide6 = slide6Canvases[0];
+  if (firstSlide6) {
     const slide6Composite =
       slide6Canvases.length > 1
         ? stitchCanvasesVertically(slide6Canvases.slice(0, 2), 16)
-        : slide6Canvases[0];
+        : firstSlide6;
     uniqueImages.push({
       label: `${file.name} (Slide 6 • Topics & Prompts)`,
       dataUrl: encodeCanvasSharp(slide6Composite),

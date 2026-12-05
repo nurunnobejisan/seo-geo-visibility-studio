@@ -32,13 +32,15 @@ describe('Steps 1, 3, and 4 Pipeline Integration', () => {
     expect(res.outputFilename).toBe('Hilton Garden Inn Bloomington - Organic Positions.xlsx');
     expect(res.summary.totalTrackedKeywords).toBe(3);
     expect(res.summary.improvedKeywordsCount).toBe(2);
-    expect(res.summary.topKeywords[0].keyword).toBe('hotel bloomington in');
-    expect(res.summary.topKeywords[0].positionGain).toBe(10);
+    expect(res.summary.topKeywords[0]?.keyword).toBe('hotel bloomington in');
+    expect(res.summary.topKeywords[0]?.positionGain).toBe(10);
 
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(res.xlsxBuffer as unknown as ArrayBuffer);
     expect(wb.worksheets.map((w) => w.name)).toEqual(['Organic Positions']);
-    const headerRow = wb.worksheets[0].getRow(1).values as unknown[];
+    const sheet = wb.worksheets[0];
+    expect(sheet).toBeDefined();
+    const headerRow = sheet?.getRow(1).values as unknown[];
     expect(headerRow.slice(1)).toEqual([
       'Keyword',
       'Position',
@@ -47,7 +49,7 @@ describe('Steps 1, 3, and 4 Pipeline Integration', () => {
       'CPC',
       'URL',
     ]);
-    const firstDataRow = wb.worksheets[0].getRow(2).values as unknown[];
+    const firstDataRow = sheet?.getRow(2).values as unknown[];
     expect(firstDataRow.slice(1)).toEqual([
       'hotel bloomington in',
       2,

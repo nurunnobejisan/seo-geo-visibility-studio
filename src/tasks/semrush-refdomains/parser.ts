@@ -24,14 +24,14 @@ export interface ParseResult {
 }
 
 export function cleanDomain(raw: string): string {
-  return raw
+  const withoutProtocol = raw
     .trim()
     .toLowerCase()
     .replace(/^https?:\/\//, '')
-    .replace(/^www\./, '')
-    .split('/')[0]
-    .split('?')[0]
-    .trim();
+    .replace(/^www\./, '');
+  const beforeSlash = withoutProtocol.split('/')[0] ?? '';
+  const beforeQuery = beforeSlash.split('?')[0] ?? '';
+  return beforeQuery.trim();
 }
 
 export function parseSemrushRefDomains(buffer: Buffer, filename: string): ParseResult {
@@ -45,7 +45,9 @@ export function parseSemrushRefDomains(buffer: Buffer, filename: string): ParseR
     ['domain', 'ascore']
   );
 
-  if (headerRowIdx === -1) {
+  const domainCol = cols.domain;
+  const ascoreCol = cols.ascore;
+  if (headerRowIdx === -1 || domainCol === undefined || ascoreCol === undefined) {
     throw new Error(
       'Invalid file format: Missing required Semrush Referring Domains columns ("Domain" and "Domain ascore" / "Authority Score").'
     );
@@ -56,10 +58,17 @@ export function parseSemrushRefDomains(buffer: Buffer, filename: string): ParseR
     detectedColumns[k] = String(v);
   }
 
-  if (!('backlinks' in cols)) {
+  const backlinksCol = cols.backlinks;
+  const firstSeenCol = cols.firstSeen;
+  const lastSeenCol = cols.lastSeen;
+  const lostDateCol = cols.lostDate;
+  const statusCol = cols.status;
+  const categoryCol = cols.category;
+
+  if (backlinksCol === undefined) {
     warnings.push('Column "Backlinks" was not found; backlink counts will be left blank.');
   }
-  if (!('lastSeen' in cols) && !('lostDate' in cols)) {
+  if (lastSeenCol === undefined && lostDateCol === undefined) {
     warnings.push(
       'Date columns ("Last seen" / "Lost") were not found; 2025 lost domain detection may be incomplete.'
     );
@@ -68,7 +77,8 @@ export function parseSemrushRefDomains(buffer: Buffer, filename: string): ParseR
   const rows: RawRefDomainRow[] = [];
   for (let r = headerRowIdx + 1; r < matrix.length; r++) {
     const line = matrix[r];
-    const rawDomain = String(line[cols.domain] ?? '').trim();
+    if (!line) continue;
+    const rawDomain = String(line[domainCol] ?? '').trim();
     if (!rawDomain) continue;
 
     const domain = cleanDomain(rawDomain);
@@ -76,13 +86,13 @@ export function parseSemrushRefDomains(buffer: Buffer, filename: string): ParseR
 
     rows.push({
       domain,
-      ascore: parseCleanNumber(line[cols.ascore]),
-      backlinks: 'backlinks' in cols ? parseCleanNumber(line[cols.backlinks]) : null,
-      firstSeen: 'firstSeen' in cols ? parseExcelDate(line[cols.firstSeen]) : null,
-      lastSeen: 'lastSeen' in cols ? parseExcelDate(line[cols.lastSeen]) : null,
-      lostDate: 'lostDate' in cols ? parseExcelDate(line[cols.lostDate]) : null,
-      status: 'status' in cols ? String(line[cols.status] ?? '').trim() : '',
-      category: 'category' in cols ? String(line[cols.category] ?? '').trim() : '',
+      ascore: parseCleanNumber(line[ascoreCol]),
+      backlinks: backlinksCol !== undefined ? parseCleanNumber(line[backlinksCol]) : null,
+      firstSeen: firstSeenCol !== undefined ? parseExcelDate(line[firstSeenCol]) : null,
+      lastSeen: lastSeenCol !== undefined ? parseExcelDate(line[lastSeenCol]) : null,
+      lostDate: lostDateCol !== undefined ? parseExcelDate(line[lostDateCol]) : null,
+      status: statusCol !== undefined ? String(line[statusCol] ?? '').trim() : '',
+      category: categoryCol !== undefined ? String(line[categoryCol] ?? '').trim() : '',
     });
   }
 

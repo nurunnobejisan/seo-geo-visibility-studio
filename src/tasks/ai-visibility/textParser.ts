@@ -43,12 +43,16 @@ function extractKpiNearLine(
   excludeLineRegex?: RegExp
 ): number | null {
   for (let i = 0; i < lines.length; i++) {
-    if (excludeLineRegex && excludeLineRegex.test(lines[i])) continue;
-    if (!labelRegex.test(lines[i])) continue;
+    const currentLine = lines[i];
+    if (!currentLine) continue;
+    if (excludeLineRegex && excludeLineRegex.test(currentLine)) continue;
+    if (!labelRegex.test(currentLine)) continue;
     // Check same line and next 2 lines (typical KPI card layout)
     for (let offset = 0; offset <= 2 && i + offset < lines.length; offset++) {
+      const offsetLine = lines[i + offset];
+      if (!offsetLine) continue;
       const candidateLine =
-        offset === 0 ? lines[i].replace(labelRegex, ' ') : lines[i + offset];
+        offset === 0 ? currentLine.replace(labelRegex, ' ') : offsetLine;
       const match = candidateLine.match(valueRegex);
       if (match && match[1]) {
         const num = Number(match[1].replace(/,/g, ''));
@@ -148,11 +152,13 @@ export function parseAiVisibilityText(
     let match: RegExpExecArray | null;
     domainLineRegex.lastIndex = 0;
     while ((match = domainLineRegex.exec(line)) !== null) {
-      const dom = cleanDomain(match[1]);
+      const rawDom = match[1];
+      if (!rawDom) continue;
+      const dom = cleanDomain(rawDom);
       if (!dom || KNOWN_NOISE_DOMAINS.has(dom) || dom.length < 4) continue;
       const tail = line.slice(match.index + match[0].length);
       const countMatch = tail.match(/^\.{0,3}\s*[^0-9\n]{0,10}?\b([0-9]{1,4})\b(?!\s*%)/);
-      const count = countMatch ? Number(countMatch[1]) : 1;
+      const count = countMatch?.[1] ? Number(countMatch[1]) : 1;
       const existing = domainCounts.get(dom) ?? 0;
       domainCounts.set(dom, Math.max(existing, count));
     }
@@ -189,7 +195,7 @@ export function parseAiVisibilityText(
       line.match(/^([A-Za-z0-9&/'\-.,\s]{4,70}?)\s*[:\-–|\t]+\s*([0-9]{1,3}(?:\.[0-9]+)?)\s*%$/) ??
       line.match(/^([A-Za-z0-9&/'\-.,\s]{4,70}?)\s+([0-9]{1,3}(?:\.[0-9]+)?)\s*%$/);
 
-    if (!pctMatch) continue;
+    if (!pctMatch || !pctMatch[1] || !pctMatch[2]) continue;
     const label = pctMatch[1].trim();
     const pct = Number(pctMatch[2]);
     if (!Number.isFinite(pct) || pct < 0 || pct > 100) continue;

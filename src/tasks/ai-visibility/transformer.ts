@@ -42,16 +42,16 @@ export function normalizeShareOfVoice(entries: RawCompetitorMention[]): ShareOfV
   if (diff !== 0 && rounded.length > 0) {
     let maxIdx = 0;
     for (let i = 1; i < rounded.length; i++) {
-      if (rounded[i] > rounded[maxIdx]) maxIdx = i;
+      if ((rounded[i] ?? 0) > (rounded[maxIdx] ?? 0)) maxIdx = i;
     }
-    rounded[maxIdx] = Math.round((rounded[maxIdx] + diff) * 10) / 10;
+    rounded[maxIdx] = Math.round(((rounded[maxIdx] ?? 0) + diff) * 10) / 10;
   }
 
   return positiveEntries
     .map((e, idx) => ({
       hotelName: e.hotelName,
       mentions: e.mentions,
-      sovPct: rounded[idx],
+      sovPct: rounded[idx] ?? 0,
       isClient: e.isClient,
     }))
     .sort((a, b) => b.sovPct - a.sovPct);

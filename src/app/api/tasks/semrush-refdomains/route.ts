@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { LastSeenFallbackModeSchema } from '@/lib/schemas';
 import { runSemrushRefDomainsTask } from '@/tasks/semrush-refdomains';
 import { LastSeenFallbackMode } from '@/tasks/semrush-refdomains/transformer';
 
@@ -13,9 +14,8 @@ function parseOptionalInt(val: FormDataEntryValue | null): number | null {
 }
 
 function parseFallbackMode(val: FormDataEntryValue | null): LastSeenFallbackMode {
-  const s = String(val ?? '').trim();
-  if (s === 'pad-to-3' || s === 'off' || s === 'when-empty') return s;
-  return 'when-empty';
+  const parsed = LastSeenFallbackModeSchema.safeParse(String(val ?? '').trim());
+  return parsed.success ? parsed.data : 'when-empty';
 }
 
 export async function POST(req: NextRequest) {

@@ -36,6 +36,7 @@ import {
 } from '@/components/tasks/AiMediaInspector';
 import { KeywordRankDistributionBar } from '@/components/charts/ReportVisualizations';
 import { InteractiveReportView } from '@/components/report/InteractiveReportView';
+import { LastSeenFallbackModeSchema } from '@/lib/schemas';
 import {
   classifySlideSlotFromText,
   compressImageForUpload,
@@ -420,6 +421,7 @@ export default function StudioPage() {
 
       for (let i = 0; i < dedupedIncoming.length; i++) {
         const rawFile = dedupedIncoming[i];
+        if (!rawFile) continue;
         const stepTag = dedupedIncoming.length > 1 ? `(${i + 1}/${dedupedIncoming.length}) ` : '';
 
         // Path A: PDF (any size, including 30+ MB) -> deduplicate pages, extract text + crisp Slide 4 image in browser
@@ -438,17 +440,20 @@ export default function StudioPage() {
             );
           }
 
-          if (uniqueImages.length > 0) {
-            const primary = uniqueImages[0];
+          const primary = uniqueImages[0];
+          if (primary) {
             const targetIdx = basePreviewOffset + i;
-            updatedPreviews[targetIdx] = {
-              ...updatedPreviews[targetIdx],
-              name: primary.label,
-              previewUrl: primary.dataUrl,
-              width: primary.width,
-              height: primary.height,
-            };
-            assignCandidate(updatedPreviews[targetIdx].id, primary.suggestedSlide);
+            const existingPreview = updatedPreviews[targetIdx];
+            if (existingPreview) {
+              updatedPreviews[targetIdx] = {
+                ...existingPreview,
+                name: primary.label,
+                previewUrl: primary.dataUrl,
+                width: primary.width,
+                height: primary.height,
+              };
+              assignCandidate(existingPreview.id, primary.suggestedSlide);
+            }
             // Add any additional unique PDF pages/sections so Slides 4, 5, and 6 can each get their own cropped screenshot
             uniqueImages.slice(1).forEach((extraImg, extraIdx) => {
               const extraId = `${Date.now()}-pdf-${i}-${extraIdx}`;
@@ -504,14 +509,17 @@ export default function StudioPage() {
           const slideImg = await imageFileToSlideImage(rawFile);
           if (slideImg) {
             const targetIdx = basePreviewOffset + i;
-            updatedPreviews[targetIdx] = {
-              ...updatedPreviews[targetIdx],
-              previewUrl: slideImg.dataUrl,
-              width: slideImg.width,
-              height: slideImg.height,
-            };
-            assignCandidate(updatedPreviews[targetIdx].id, classifySlideSlotFromText(ocrText));
-            setAiPreviewItems([...updatedPreviews]);
+            const existingPreview = updatedPreviews[targetIdx];
+            if (existingPreview) {
+              updatedPreviews[targetIdx] = {
+                ...existingPreview,
+                previewUrl: slideImg.dataUrl,
+                width: slideImg.width,
+                height: slideImg.height,
+              };
+              assignCandidate(existingPreview.id, classifySlideSlotFromText(ocrText));
+              setAiPreviewItems([...updatedPreviews]);
+            }
           }
         }
 
@@ -1036,7 +1044,10 @@ export default function StudioPage() {
                 />
                 <select
                   value={lastSeenFallback}
-                  onChange={(e) => setLastSeenFallback(e.target.value as LastSeenFallbackMode)}
+                  onChange={(e) => {
+                    const parsed = LastSeenFallbackModeSchema.safeParse(e.target.value);
+                    if (parsed.success) setLastSeenFallback(parsed.data);
+                  }}
                   title="Lost Referring Domains Last Seen fallback option"
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-medium text-slate-800 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
                 >

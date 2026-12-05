@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { RotateCcw, Sparkles } from 'lucide-react';
+import { FinalSeoGeoPayloadSchema } from '@/lib/schemas';
 import type { FinalSeoGeoPayload } from '@/tasks/final-report/deckBuilder';
 import { InteractiveReportView } from './InteractiveReportView';
 
@@ -21,9 +22,9 @@ export function ReportPageClient({
       const latest = slug === 'demo' ? localStorage.getItem('sgv:studio:latest') : null;
       const raw = scoped || latest;
       if (raw) {
-        const parsed = JSON.parse(raw) as FinalSeoGeoPayload;
-        if (parsed?.propertyName) {
-          setActivePayload(parsed);
+        const parsed = FinalSeoGeoPayloadSchema.safeParse(JSON.parse(raw));
+        if (parsed.success) {
+          setActivePayload(parsed.data);
           setIsStudioSession(true);
         }
       }
