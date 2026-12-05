@@ -165,9 +165,9 @@ function isPixelContent(
   bg: [number, number, number]
 ): boolean {
   if (a <= 10) return false;
-  if (r >= 244 && g >= 244 && b >= 244) return false;
+  if (r >= 247 && g >= 247 && b >= 247) return false;
   const diffBg = Math.abs(r - bg[0]) + Math.abs(g - bg[1]) + Math.abs(b - bg[2]);
-  return diffBg > 24;
+  return diffBg > 10;
 }
 
 function trimCanvasWhitespaceWithOffset(source: HTMLCanvasElement): {
@@ -257,42 +257,49 @@ interface RawHorizontalBand {
 }
 
 /**
- * Splits a trimmed PDF page canvas into all horizontal sections separated by blank gutters
- * so each Semrush card/panel ("KPIs", "What To Do Next", "PR & Listings", "Platform Visibility",
- * "Share of Voice", "Top 10 Cited Domains", "Topics") can be classified individually.
+ * Splits a trimmed PDF page canvas into horizontal card-group sections ONLY along
+ * true blank gutters (0–1 content/border pixels across 2%..98% width) so 1px card
+ * borders block ever slicing through the middle of KPI cards, charts, or tables.
  */
 function splitCanvasIntoHorizontalBands(source: HTMLCanvasElement): RawHorizontalBand[] {
+  // Never slice compact landscape screenshots/exports; keep them whole
+  if (source.width >= source.height * 1.15) {
+    return [{ y0: 0, y1: source.height, canvas: source }];
+  }
+
   const ctx = source.getContext('2d');
   if (!ctx) return [{ y0: 0, y1: source.height, canvas: source }];
 
   const { width, height } = source;
   const data = ctx.getImageData(0, 0, width, height).data;
   const bg = samplePageBackground(data, width, height);
+  const xStart = Math.max(4, Math.round(width * 0.02));
+  const xEnd = Math.min(width - 4, Math.round(width * 0.98));
 
+  // Scan every horizontal pixel (x += 1) so 1px vertical card borders (#E5E7EB) are never stepped over
   const isRowBlank = (y: number): boolean => {
     let darkCount = 0;
-    let totalSamples = 0;
-    for (let x = 0; x < width; x += 4) {
-      totalSamples++;
+    for (let x = xStart; x < xEnd; x++) {
       const idx = (y * width + x) * 4;
       if (isPixelContent(data[idx], data[idx + 1], data[idx + 2], data[idx + 3], bg)) {
         darkCount++;
+        if (darkCount > 1) return false;
       }
     }
-    return totalSamples > 0 && darkCount / totalSamples < 0.01;
+    return true;
   };
 
   const gutters: Array<{ start: number; end: number }> = [];
   let inBlank = false;
   let blankStart = 0;
-  for (let y = 0; y < height; y += 2) {
+  for (let y = 0; y < height; y++) {
     const blank = isRowBlank(y);
     if (blank && !inBlank) {
       inBlank = true;
       blankStart = y;
     } else if (!blank && inBlank) {
       inBlank = false;
-      if (y - blankStart >= 14) {
+      if (y - blankStart >= 12) {
         gutters.push({ start: blankStart, end: y });
       }
     }
@@ -301,7 +308,7 @@ function splitCanvasIntoHorizontalBands(source: HTMLCanvasElement): RawHorizonta
   const splitYs: number[] = [0];
   for (const g of gutters) {
     const mid = Math.round((g.start + g.end) / 2);
-    if (mid - splitYs[splitYs.length - 1] >= 110 && height - mid >= 100) {
+    if (mid - splitYs[splitYs.length - 1] >= 120 && height - mid >= 110) {
       splitYs.push(mid);
     }
   }
@@ -316,7 +323,7 @@ function splitCanvasIntoHorizontalBands(source: HTMLCanvasElement): RawHorizonta
     const y0 = splitYs[i];
     const y1 = splitYs[i + 1];
     const h0 = y1 - y0;
-    if (h0 < 95) continue;
+    if (h0 < 105) continue;
     const rawBand = document.createElement('canvas');
     rawBand.width = width;
     rawBand.height = h0;
@@ -414,7 +421,7 @@ export async function extractPdfInBrowser(
 
     let trimmedCanvas: HTMLCanvasElement | null = null;
     let trimOffsetY = 0;
-    const viewport = page.getViewport({ scale: 2.0 });
+    const viewport = page.getViewport({ scale: 2.2 });
 
     if (typeof document !== 'undefined') {
       try {

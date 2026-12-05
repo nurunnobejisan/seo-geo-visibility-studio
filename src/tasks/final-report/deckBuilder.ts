@@ -151,16 +151,8 @@ function addFramedDashboardImage(
   slide: PptxGenJS.Slide,
   img: { dataUrl: string; width?: number; height?: number }
 ) {
-  slide.addShape('roundRect', {
-    x: 0.16,
-    y: 1.04,
-    w: 6.38,
-    h: 4.2,
-    rectRadius: 0.06,
-    fill: { color: 'FFFFFF' },
-    line: { color: 'E2E8F0', width: 0.75 },
-  });
-  const placed = formatContainedPlacement(0.22, 1.1, 6.26, 4.08, img.width, img.height);
+  // Fit image proportionally in left content column and hug its exact bounds cleanly (no awkward empty white box)
+  const placed = formatContainedPlacement(0.15, 1.05, 6.38, 4.18, img.width, img.height);
   slide.addImage({
     data: img.dataUrl,
     x: placed.x,
