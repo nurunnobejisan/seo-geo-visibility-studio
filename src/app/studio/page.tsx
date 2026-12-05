@@ -31,11 +31,13 @@ import type { FinalSeoGeoPayload } from '@/tasks/final-report/deckBuilder';
 import { StudioDropzoneCard } from '@/components/tasks/StudioDropzoneCard';
 import {
   AiMediaInspector,
+  type SlideImageAssignments,
   type UploadedAiPreviewItem,
 } from '@/components/tasks/AiMediaInspector';
 import { KeywordRankDistributionBar } from '@/components/charts/ReportVisualizations';
 import { InteractiveReportView } from '@/components/report/InteractiveReportView';
 import {
+  classifySlideSlotFromText,
   compressImageForUpload,
   extractPdfInBrowser,
   imageFileToSlideImage,
@@ -127,7 +129,11 @@ export default function StudioPage() {
   // Step 3 state
   const [aiFiles, setAiFiles] = useState<File[]>([]);
   const [aiPreviewItems, setAiPreviewItems] = useState<UploadedAiPreviewItem[]>([]);
-  const [selectedSlide4ImageId, setSelectedSlide4ImageId] = useState<string | null>(null);
+  const [selectedSlideImages, setSelectedSlideImages] = useState<SlideImageAssignments>({
+    slide4: null,
+    slide5: null,
+    slide6: null,
+  });
   const [aiPartials, setAiPartials] = useState<AiVisibilitySummary[]>([]);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiProgressPct, setAiProgressPct] = useState<number | null>(null);
@@ -150,16 +156,23 @@ export default function StudioPage() {
 
   const activePropertyName = propertyName.trim();
 
-  const activeSlide4Image = useMemo(() => {
-    if (!selectedSlide4ImageId) return null;
-    const match = aiPreviewItems.find((p) => p.id === selectedSlide4ImageId);
-    if (!match?.previewUrl) return null;
-    return {
-      dataUrl: match.previewUrl,
-      width: match.width,
-      height: match.height,
+  const resolveSlideImage = useMemo(() => {
+    const pick = (id: string | null) => {
+      if (!id) return null;
+      const match = aiPreviewItems.find((p) => p.id === id);
+      if (!match?.previewUrl) return null;
+      return {
+        dataUrl: match.previewUrl,
+        width: match.width,
+        height: match.height,
+      };
     };
-  }, [aiPreviewItems, selectedSlide4ImageId]);
+    return {
+      slide4Image: pick(selectedSlideImages.slide4),
+      slide5Image: pick(selectedSlideImages.slide5),
+      slide6Image: pick(selectedSlideImages.slide6),
+    };
+  }, [aiPreviewItems, selectedSlideImages]);
 
   const combinedPayload: FinalSeoGeoPayload = useMemo(
     () => ({
@@ -190,7 +203,9 @@ export default function StudioPage() {
             brandSentimentScore: aiResult.summary.brandSentimentScore,
             brandMentions: aiResult.summary.brandMentions,
             pagesCited: aiResult.summary.pagesCited,
-            slide4Image: activeSlide4Image,
+            slide4Image: resolveSlideImage.slide4Image,
+            slide5Image: resolveSlideImage.slide5Image,
+            slide6Image: resolveSlideImage.slide6Image,
             shareOfVoice: aiResult.summary.shareOfVoice,
             top10CitedDomains: aiResult.summary.top10CitedDomains,
             topicScores: aiResult.summary.topicScores,
@@ -200,13 +215,15 @@ export default function StudioPage() {
             brandSentimentScore: null,
             brandMentions: 0,
             pagesCited: 0,
-            slide4Image: activeSlide4Image,
+            slide4Image: resolveSlideImage.slide4Image,
+            slide5Image: resolveSlideImage.slide5Image,
+            slide6Image: resolveSlideImage.slide6Image,
             shareOfVoice: [],
             top10CitedDomains: [],
             topicScores: [],
           },
     }),
-    [activePropertyName, posResult, refResult, aiResult, activeSlide4Image]
+    [activePropertyName, posResult, refResult, aiResult, resolveSlideImage]
   );
 
   useEffect(() => {
@@ -228,7 +245,7 @@ export default function StudioPage() {
     });
     setAiFiles([]);
     setAiPreviewItems([]);
-    setSelectedSlide4ImageId(null);
+    setSelectedSlideImages({ slide4: null, slide5: null, slide6: null });
     setAiPartials([]);
     setAiResult(null);
     setAiExtractedText('');
@@ -392,7 +409,14 @@ export default function StudioPage() {
       let latestResponse: AiApiResponse | null = null;
       const updatedPreviews = [...nextPreviews];
       const basePreviewOffset = appendMode ? aiPreviewItems.length : 0;
-      let firstCapturedImageId: string | null = appendMode ? selectedSlide4ImageId : null;
+      const nextAssignments: SlideImageAssignments = appendMode
+        ? { ...selectedSlideImages }
+        : { slide4: null, slide5: null, slide6: null };
+      const capturedCandidates: Array<{ id: string; suggestedSlide?: 4 | 5 | 6 }> = [];
+
+      const assignCandidate = (id: string, suggestedSlide?: 4 | 5 | 6) => {
+        capturedCandidates.push({ id, suggestedSlide });
+      };
 
       for (let i = 0; i < dedupedIncoming.length; i++) {
         const rawFile = dedupedIncoming[i];
@@ -424,19 +448,19 @@ export default function StudioPage() {
               width: primary.width,
               height: primary.height,
             };
-            if (!firstCapturedImageId) {
-              firstCapturedImageId = updatedPreviews[targetIdx].id;
-            }
-            // Add any additional unique PDF pages as optional selectable cards (without duplicating Slide 4)
+            assignCandidate(updatedPreviews[targetIdx].id, primary.suggestedSlide);
+            // Add any additional unique PDF pages/sections so Slides 4, 5, and 6 can each get their own cropped screenshot
             uniqueImages.slice(1).forEach((extraImg, extraIdx) => {
+              const extraId = `${Date.now()}-pdf-${i}-${extraIdx}`;
               updatedPreviews.push({
-                id: `${Date.now()}-pdf-${i}-${extraIdx}`,
+                id: extraId,
                 name: extraImg.label,
                 type: 'image/jpeg',
                 previewUrl: extraImg.dataUrl,
                 width: extraImg.width,
                 height: extraImg.height,
               });
+              assignCandidate(extraId, extraImg.suggestedSlide);
             });
             setAiPreviewItems([...updatedPreviews]);
           }
@@ -486,9 +510,7 @@ export default function StudioPage() {
               width: slideImg.width,
               height: slideImg.height,
             };
-            if (!firstCapturedImageId) {
-              firstCapturedImageId = updatedPreviews[targetIdx].id;
-            }
+            assignCandidate(updatedPreviews[targetIdx].id, classifySlideSlotFromText(ocrText));
             setAiPreviewItems([...updatedPreviews]);
           }
         }
@@ -547,10 +569,35 @@ export default function StudioPage() {
         );
       }
 
-      setAiProgressPct(100);
-      if (firstCapturedImageId) {
-        setSelectedSlide4ImageId(firstCapturedImageId);
+      // Smartly assign extracted PDF sections & uploaded screenshots across Slides 4, 5, and 6 without duplicating
+      if (capturedCandidates.length > 0) {
+        const usedIds = new Set<string>(
+          [nextAssignments.slide4, nextAssignments.slide5, nextAssignments.slide6].filter(
+            (v): v is string => Boolean(v)
+          )
+        );
+        // Pass 1: honor text-based slide classifications first
+        for (const c of capturedCandidates) {
+          if (!c.suggestedSlide || usedIds.has(c.id)) continue;
+          const slotKey = `slide${c.suggestedSlide}` as keyof SlideImageAssignments;
+          if (!nextAssignments[slotKey]) {
+            nextAssignments[slotKey] = c.id;
+            usedIds.add(c.id);
+          }
+        }
+        // Pass 2: assign remaining unique images sequentially into any open slots (4 -> 5 -> 6)
+        const slots: Array<keyof SlideImageAssignments> = ['slide4', 'slide5', 'slide6'];
+        for (const c of capturedCandidates) {
+          if (usedIds.has(c.id)) continue;
+          const openSlot = slots.find((s) => !nextAssignments[s]);
+          if (!openSlot) break;
+          nextAssignments[openSlot] = c.id;
+          usedIds.add(c.id);
+        }
       }
+
+      setAiProgressPct(100);
+      setSelectedSlideImages(nextAssignments);
       setAiPartials(collectedPartials);
       setAiResult({
         outputFilename: finalResult.outputFilename,
@@ -945,8 +992,10 @@ export default function StudioPage() {
             {aiResult && aiPreviewItems.length > 0 && (
               <AiMediaInspector
                 items={aiPreviewItems}
-                selectedSlide4ImageId={selectedSlide4ImageId}
-                onSelectSlide4Image={setSelectedSlide4ImageId}
+                selectedSlideImages={selectedSlideImages}
+                onAssignSlideImage={(slot, id) =>
+                  setSelectedSlideImages((prev) => ({ ...prev, [slot]: id }))
+                }
                 summary={aiResult.summary}
                 extractedTextPreview={aiExtractedText}
                 addingMore={aiLoading}

@@ -30,6 +30,8 @@ export interface FinalSeoGeoPayload {
     brandMentions: number;
     pagesCited: number;
     slide4Image?: { dataUrl: string; width?: number; height?: number } | null;
+    slide5Image?: { dataUrl: string; width?: number; height?: number } | null;
+    slide6Image?: { dataUrl: string; width?: number; height?: number } | null;
     shareOfVoice: Array<{ hotelName: string; sovPct: number; isClient: boolean }>;
     top10CitedDomains: Array<{ domain: string; citations: number }>;
     topicScores: Array<{ topic: string; visibilityPct: number }>;
@@ -122,6 +124,37 @@ function formatContainedPlacement(
   }
   const w = boxH * imgRatio;
   return { x: boxX + (boxW - w) / 2, y: boxY, w, h: boxH };
+}
+
+function addFramedDashboardImage(
+  slide: PptxGenJS.Slide,
+  img: { dataUrl: string; width?: number; height?: number }
+) {
+  slide.addShape('roundRect', {
+    x: 0.18,
+    y: 1.16,
+    w: 6.33,
+    h: 4.22,
+    rectRadius: 0.08,
+    fill: { color: 'FFFFFF' },
+    line: { color: 'CBD5E1', width: 1.0 },
+    shadow: {
+      type: 'outer',
+      color: '94A3B8',
+      blur: 6,
+      offset: 2,
+      angle: 90,
+      opacity: 0.25,
+    },
+  });
+  const placed = formatContainedPlacement(0.25, 1.23, 6.19, 4.08, img.width, img.height);
+  slide.addImage({
+    data: img.dataUrl,
+    x: placed.x,
+    y: placed.y,
+    w: placed.w,
+    h: placed.h,
+  });
 }
 
 export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Promise<Buffer> {
@@ -533,23 +566,7 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
 
   const s4Img = payload.aiVisibility.slide4Image;
   if (s4Img?.dataUrl) {
-    s4.addShape('roundRect', {
-      x: 0.18,
-      y: 1.18,
-      w: 6.33,
-      h: 4.18,
-      rectRadius: 0.08,
-      fill: { color: 'FFFFFF' },
-      line: { color: 'CBD5E1', width: 1.0 },
-    });
-    const placed = formatContainedPlacement(0.26, 1.26, 6.17, 4.02, s4Img.width, s4Img.height);
-    s4.addImage({
-      data: s4Img.dataUrl,
-      x: placed.x,
-      y: placed.y,
-      w: placed.w,
-      h: placed.h,
-    });
+    addFramedDashboardImage(s4, s4Img);
   } else {
     const ai = payload.aiVisibility;
     const scoreMeets = ai.visibilityScorePct >= 30;
@@ -708,115 +725,120 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
   const s5 = pptx.addSlide();
   addTemplateHeaderAndWatermark(s5, 'AI Visibility Report');
 
-  s5.addShape('roundRect', {
-    x: 0.17,
-    y: 1.25,
-    w: 3.1,
-    h: 3.9,
-    rectRadius: 0.08,
-    fill: { color: 'FFFFFF' },
-    line: { color: 'E2E8F0', width: 1 },
-  });
-  s5.addText('Share of Voice', {
-    x: 0.29,
-    y: 1.35,
-    w: 2.86,
-    h: 0.3,
-    fontSize: 11,
-    bold: true,
-    color: '1E293B',
-    fontFace: 'Arial',
-    margin: 0,
-  });
+  const s5Img = payload.aiVisibility.slide5Image;
+  if (s5Img?.dataUrl) {
+    addFramedDashboardImage(s5, s5Img);
+  } else {
+    s5.addShape('roundRect', {
+      x: 0.17,
+      y: 1.25,
+      w: 3.1,
+      h: 3.9,
+      rectRadius: 0.08,
+      fill: { color: 'FFFFFF' },
+      line: { color: 'E2E8F0', width: 1 },
+    });
+    s5.addText('Share of Voice', {
+      x: 0.29,
+      y: 1.35,
+      w: 2.86,
+      h: 0.3,
+      fontSize: 11,
+      bold: true,
+      color: '1E293B',
+      fontFace: 'Arial',
+      margin: 0,
+    });
 
-  const sovList = payload.aiVisibility.shareOfVoice.slice(0, 8);
-  const sovRows: PptxGenJS.TableRow[] = [
-    [
-      { text: 'BRAND', options: { fill: { color: LAVENDER_HEADER }, bold: true, fontSize: 8.5, color: '111111', fontFace: 'Arial' } },
-      { text: 'SHARE', options: { fill: { color: LAVENDER_HEADER }, bold: true, fontSize: 8.5, color: '111111', fontFace: 'Arial', align: 'right' } },
-    ],
-  ];
-  if (sovList.length > 0) {
-    sovList.forEach((item) => {
-      const rowFill = item.isClient ? 'F3E8FF' : 'FFFFFF';
-      const rowColor = item.isClient ? PURPLE_PRIMARY : DARK_TEXT;
+    const sovList = payload.aiVisibility.shareOfVoice.slice(0, 8);
+    const sovRows: PptxGenJS.TableRow[] = [
+      [
+        { text: 'BRAND', options: { fill: { color: LAVENDER_HEADER }, bold: true, fontSize: 8.5, color: '111111', fontFace: 'Arial' } },
+        { text: 'SHARE', options: { fill: { color: LAVENDER_HEADER }, bold: true, fontSize: 8.5, color: '111111', fontFace: 'Arial', align: 'right' } },
+      ],
+    ];
+    if (sovList.length > 0) {
+      sovList.forEach((item) => {
+        const rowFill = item.isClient ? 'F3E8FF' : 'FFFFFF';
+        const rowColor = item.isClient ? PURPLE_PRIMARY : DARK_TEXT;
+        sovRows.push([
+          {
+            text: item.hotelName,
+            options: { fill: { color: rowFill }, bold: item.isClient, fontSize: 8.5, color: rowColor, fontFace: 'Arial' },
+          },
+          {
+            text: `${item.sovPct.toFixed(1)}%`,
+            options: { fill: { color: rowFill }, bold: true, fontSize: 8.5, color: rowColor, fontFace: 'Arial', align: 'right' },
+          },
+        ]);
+      });
+    } else {
       sovRows.push([
-        {
-          text: item.hotelName,
-          options: { fill: { color: rowFill }, bold: item.isClient, fontSize: 8.5, color: rowColor, fontFace: 'Arial' },
-        },
-        {
-          text: `${item.sovPct.toFixed(1)}%`,
-          options: { fill: { color: rowFill }, bold: true, fontSize: 8.5, color: rowColor, fontFace: 'Arial', align: 'right' },
-        },
+        { text: 'No competitor Share of Voice uploaded', options: { fill: { color: 'FFFFFF' }, fontSize: 8.5, color: '64748B', fontFace: 'Arial' } },
+        { text: '—', options: { fill: { color: 'FFFFFF' }, fontSize: 8.5, color: '64748B', fontFace: 'Arial', align: 'right' } },
       ]);
+    }
+    s5.addTable(sovRows, {
+      x: 0.27,
+      y: 1.7,
+      w: 2.9,
+      colW: [2.15, 0.75],
+      rowH: 0.34,
+      border: { type: 'solid', pt: 0.5, color: BORDER_SUBTLE },
+      margin: [0.03, 0.06, 0.03, 0.06],
     });
-  } else {
-    sovRows.push([
-      { text: 'No competitor Share of Voice uploaded', options: { fill: { color: 'FFFFFF' }, fontSize: 8.5, color: '64748B', fontFace: 'Arial' } },
-      { text: '—', options: { fill: { color: 'FFFFFF' }, fontSize: 8.5, color: '64748B', fontFace: 'Arial', align: 'right' } },
-    ]);
-  }
-  s5.addTable(sovRows, {
-    x: 0.27,
-    y: 1.7,
-    w: 2.9,
-    colW: [2.15, 0.75],
-    rowH: 0.34,
-    border: { type: 'solid', pt: 0.5, color: BORDER_SUBTLE },
-    margin: [0.03, 0.06, 0.03, 0.06],
-  });
 
-  s5.addShape('roundRect', {
-    x: 3.39,
-    y: 1.25,
-    w: 3.13,
-    h: 3.9,
-    rectRadius: 0.08,
-    fill: { color: 'FFFFFF' },
-    line: { color: 'E2E8F0', width: 1 },
-  });
-  s5.addText('Top 10 Cited Domains', {
-    x: 3.51,
-    y: 1.35,
-    w: 2.89,
-    h: 0.3,
-    fontSize: 11,
-    bold: true,
-    color: '1E293B',
-    fontFace: 'Arial',
-    margin: 0,
-  });
+    s5.addShape('roundRect', {
+      x: 3.39,
+      y: 1.25,
+      w: 3.13,
+      h: 3.9,
+      rectRadius: 0.08,
+      fill: { color: 'FFFFFF' },
+      line: { color: 'E2E8F0', width: 1 },
+    });
+    s5.addText('Top 10 Cited Domains', {
+      x: 3.51,
+      y: 1.35,
+      w: 2.89,
+      h: 0.3,
+      fontSize: 11,
+      bold: true,
+      color: '1E293B',
+      fontFace: 'Arial',
+      margin: 0,
+    });
 
-  const citedList = payload.aiVisibility.top10CitedDomains.slice(0, 10);
-  const citedRows: PptxGenJS.TableRow[] = [
-    [
-      { text: 'DOMAIN', options: { fill: { color: LAVENDER_HEADER }, bold: true, fontSize: 8.5, color: '111111', fontFace: 'Arial' } },
-      { text: 'CITATIONS', options: { fill: { color: LAVENDER_HEADER }, bold: true, fontSize: 8.5, color: '111111', fontFace: 'Arial', align: 'right' } },
-    ],
-  ];
-  if (citedList.length > 0) {
-    citedList.forEach((c) => {
+    const citedList = payload.aiVisibility.top10CitedDomains.slice(0, 10);
+    const citedRows: PptxGenJS.TableRow[] = [
+      [
+        { text: 'DOMAIN', options: { fill: { color: LAVENDER_HEADER }, bold: true, fontSize: 8.5, color: '111111', fontFace: 'Arial' } },
+        { text: 'CITATIONS', options: { fill: { color: LAVENDER_HEADER }, bold: true, fontSize: 8.5, color: '111111', fontFace: 'Arial', align: 'right' } },
+      ],
+    ];
+    if (citedList.length > 0) {
+      citedList.forEach((c) => {
+        citedRows.push([
+          { text: c.domain, options: { fill: { color: 'FFFFFF' }, fontSize: 8.2, color: DARK_TEXT, fontFace: 'Arial' } },
+          { text: c.citations.toLocaleString(), options: { fill: { color: 'FFFFFF' }, bold: true, fontSize: 8.2, color: DARK_TEXT, fontFace: 'Arial', align: 'right' } },
+        ]);
+      });
+    } else {
       citedRows.push([
-        { text: c.domain, options: { fill: { color: 'FFFFFF' }, fontSize: 8.2, color: DARK_TEXT, fontFace: 'Arial' } },
-        { text: c.citations.toLocaleString(), options: { fill: { color: 'FFFFFF' }, bold: true, fontSize: 8.2, color: DARK_TEXT, fontFace: 'Arial', align: 'right' } },
+        { text: 'No cited domains uploaded', options: { fill: { color: 'FFFFFF' }, fontSize: 8.5, color: '64748B', fontFace: 'Arial' } },
+        { text: '—', options: { fill: { color: 'FFFFFF' }, fontSize: 8.5, color: '64748B', fontFace: 'Arial', align: 'right' } },
       ]);
+    }
+    s5.addTable(citedRows, {
+      x: 3.49,
+      y: 1.7,
+      w: 2.93,
+      colW: [2.13, 0.8],
+      rowH: 0.29,
+      border: { type: 'solid', pt: 0.5, color: BORDER_SUBTLE },
+      margin: [0.02, 0.06, 0.02, 0.06],
     });
-  } else {
-    citedRows.push([
-      { text: 'No cited domains uploaded', options: { fill: { color: 'FFFFFF' }, fontSize: 8.5, color: '64748B', fontFace: 'Arial' } },
-      { text: '—', options: { fill: { color: 'FFFFFF' }, fontSize: 8.5, color: '64748B', fontFace: 'Arial', align: 'right' } },
-    ]);
   }
-  s5.addTable(citedRows, {
-    x: 3.49,
-    y: 1.7,
-    w: 2.93,
-    colW: [2.13, 0.8],
-    rowH: 0.29,
-    border: { type: 'solid', pt: 0.5, color: BORDER_SUBTLE },
-    margin: [0.02, 0.06, 0.02, 0.06],
-  });
 
   s5.addShape('roundRect', {
     x: 6.64,
@@ -858,68 +880,73 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
   const s6 = pptx.addSlide();
   addTemplateHeaderAndWatermark(s6, 'AI Visibility Report');
 
-  s6.addShape('roundRect', {
-    x: 0.17,
-    y: 1.25,
-    w: 6.35,
-    h: 3.9,
-    rectRadius: 0.08,
-    fill: { color: 'FFFFFF' },
-    line: { color: 'E2E8F0', width: 1 },
-  });
-  s6.addText('Topic Visibility Performance', {
-    x: 0.31,
-    y: 1.36,
-    w: 6.0,
-    h: 0.3,
-    fontSize: 11.5,
-    bold: true,
-    color: '1E293B',
-    fontFace: 'Arial',
-    margin: 0,
-  });
-
-  const topicList = payload.aiVisibility.topicScores.slice(0, 10);
-  const topicRows: PptxGenJS.TableRow[] = [
-    [
-      { text: 'TOPIC', options: { fill: { color: LAVENDER_HEADER }, bold: true, fontSize: 9.5, color: '111111', fontFace: 'Arial' } },
-      { text: 'VISIBILITY SCORE', options: { fill: { color: LAVENDER_HEADER }, bold: true, fontSize: 9.5, color: '111111', fontFace: 'Arial', align: 'center' } },
-      { text: 'TARGET (>30%)', options: { fill: { color: LAVENDER_HEADER }, bold: true, fontSize: 9.5, color: '111111', fontFace: 'Arial', align: 'center' } },
-    ],
-  ];
-
-  if (topicList.length > 0) {
-    topicList.forEach((t) => {
-      const meets = t.visibilityPct >= 30;
-      topicRows.push([
-        { text: t.topic, options: { fill: { color: 'FFFFFF' }, fontSize: 9.2, color: DARK_TEXT, fontFace: 'Arial' } },
-        {
-          text: `${t.visibilityPct.toFixed(1)}%`,
-          options: { fill: { color: 'FFFFFF' }, bold: true, fontSize: 9.2, color: meets ? '15803D' : PURPLE_PRIMARY, fontFace: 'Arial', align: 'center' },
-        },
-        {
-          text: meets ? 'Meets Target' : 'Below 30%',
-          options: { fill: { color: meets ? 'DCFCE7' : 'FEF2F2' }, bold: true, fontSize: 8.5, color: meets ? '15803D' : 'B91C1C', fontFace: 'Arial', align: 'center' },
-        },
-      ]);
-    });
+  const s6Img = payload.aiVisibility.slide6Image;
+  if (s6Img?.dataUrl) {
+    addFramedDashboardImage(s6, s6Img);
   } else {
-    topicRows.push([
-      { text: 'No topic visibility rows uploaded', options: { fill: { color: 'FFFFFF' }, fontSize: 9.2, color: '64748B', fontFace: 'Arial' } },
-      { text: '—', options: { fill: { color: 'FFFFFF' }, fontSize: 9.2, color: '64748B', fontFace: 'Arial', align: 'center' } },
-      { text: '—', options: { fill: { color: 'FFFFFF' }, fontSize: 9.2, color: '64748B', fontFace: 'Arial', align: 'center' } },
-    ]);
-  }
+    s6.addShape('roundRect', {
+      x: 0.17,
+      y: 1.25,
+      w: 6.35,
+      h: 3.9,
+      rectRadius: 0.08,
+      fill: { color: 'FFFFFF' },
+      line: { color: 'E2E8F0', width: 1 },
+    });
+    s6.addText('Topic Visibility Performance', {
+      x: 0.31,
+      y: 1.36,
+      w: 6.0,
+      h: 0.3,
+      fontSize: 11.5,
+      bold: true,
+      color: '1E293B',
+      fontFace: 'Arial',
+      margin: 0,
+    });
 
-  s6.addTable(topicRows, {
-    x: 0.31,
-    y: 1.72,
-    w: 6.07,
-    colW: [3.62, 1.25, 1.2],
-    rowH: 0.3,
-    border: { type: 'solid', pt: 0.5, color: BORDER_SUBTLE },
-    margin: [0.03, 0.08, 0.03, 0.08],
-  });
+    const topicList = payload.aiVisibility.topicScores.slice(0, 10);
+    const topicRows: PptxGenJS.TableRow[] = [
+      [
+        { text: 'TOPIC', options: { fill: { color: LAVENDER_HEADER }, bold: true, fontSize: 9.5, color: '111111', fontFace: 'Arial' } },
+        { text: 'VISIBILITY SCORE', options: { fill: { color: LAVENDER_HEADER }, bold: true, fontSize: 9.5, color: '111111', fontFace: 'Arial', align: 'center' } },
+        { text: 'TARGET (>30%)', options: { fill: { color: LAVENDER_HEADER }, bold: true, fontSize: 9.5, color: '111111', fontFace: 'Arial', align: 'center' } },
+      ],
+    ];
+
+    if (topicList.length > 0) {
+      topicList.forEach((t) => {
+        const meets = t.visibilityPct >= 30;
+        topicRows.push([
+          { text: t.topic, options: { fill: { color: 'FFFFFF' }, fontSize: 9.2, color: DARK_TEXT, fontFace: 'Arial' } },
+          {
+            text: `${t.visibilityPct.toFixed(1)}%`,
+            options: { fill: { color: 'FFFFFF' }, bold: true, fontSize: 9.2, color: meets ? '15803D' : PURPLE_PRIMARY, fontFace: 'Arial', align: 'center' },
+          },
+          {
+            text: meets ? 'Meets Target' : 'Below 30%',
+            options: { fill: { color: meets ? 'DCFCE7' : 'FEF2F2' }, bold: true, fontSize: 8.5, color: meets ? '15803D' : 'B91C1C', fontFace: 'Arial', align: 'center' },
+          },
+        ]);
+      });
+    } else {
+      topicRows.push([
+        { text: 'No topic visibility rows uploaded', options: { fill: { color: 'FFFFFF' }, fontSize: 9.2, color: '64748B', fontFace: 'Arial' } },
+        { text: '—', options: { fill: { color: 'FFFFFF' }, fontSize: 9.2, color: '64748B', fontFace: 'Arial', align: 'center' } },
+        { text: '—', options: { fill: { color: 'FFFFFF' }, fontSize: 9.2, color: '64748B', fontFace: 'Arial', align: 'center' } },
+      ]);
+    }
+
+    s6.addTable(topicRows, {
+      x: 0.31,
+      y: 1.72,
+      w: 6.07,
+      colW: [3.62, 1.25, 1.2],
+      rowH: 0.3,
+      border: { type: 'solid', pt: 0.5, color: BORDER_SUBTLE },
+      margin: [0.03, 0.08, 0.03, 0.08],
+    });
+  }
 
   s6.addShape('roundRect', {
     x: 6.64,

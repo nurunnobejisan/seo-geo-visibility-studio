@@ -22,6 +22,12 @@ export interface UploadedAiPreviewItem {
   height?: number;
 }
 
+export interface SlideImageAssignments {
+  slide4: string | null;
+  slide5: string | null;
+  slide6: string | null;
+}
+
 function formatSovLines(entries: AiVisibilitySummary['shareOfVoice']): string {
   return entries.map((e) => `${e.hotelName}, ${e.sovPct}${e.isClient ? ', client' : ''}`).join('\n');
 }
@@ -36,8 +42,8 @@ function formatTopicLines(entries: AiVisibilitySummary['topicScores']): string {
 
 export function AiMediaInspector({
   items,
-  selectedSlide4ImageId,
-  onSelectSlide4Image,
+  selectedSlideImages,
+  onAssignSlideImage,
   summary,
   extractedTextPreview,
   addingMore,
@@ -45,8 +51,8 @@ export function AiMediaInspector({
   onSaveSummary,
 }: {
   items: UploadedAiPreviewItem[];
-  selectedSlide4ImageId: string | null;
-  onSelectSlide4Image: (id: string | null) => void;
+  selectedSlideImages: SlideImageAssignments;
+  onAssignSlideImage: (slot: keyof SlideImageAssignments, id: string | null) => void;
   summary: AiVisibilitySummary;
   extractedTextPreview?: string;
   addingMore?: boolean;
@@ -229,26 +235,33 @@ export function AiMediaInspector({
                       </span>
                     </div>
                   )}
-                  <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-2.5 py-1.5">
-                    <span className="truncate text-[11px] font-medium text-slate-700">
+                  <div className="space-y-1.5 border-t border-slate-100 px-2.5 py-2">
+                    <div className="truncate text-[11px] font-medium text-slate-700" title={item.name}>
                       {item.name}
-                    </span>
+                    </div>
                     {item.previewUrl && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onSelectSlide4Image(
-                            selectedSlide4ImageId === item.id ? null : item.id
-                          )
-                        }
-                        className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-bold transition ${
-                          selectedSlide4ImageId === item.id
-                            ? 'bg-brand text-slate-900'
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                        }`}
-                      >
-                        {selectedSlide4ImageId === item.id ? '✓ Slide 4' : 'Use Slide 4'}
-                      </button>
+                      <div className="flex flex-wrap items-center gap-1">
+                        {(['slide4', 'slide5', 'slide6'] as const).map((slot, sIdx) => {
+                          const slideNum = sIdx + 4;
+                          const isActive = selectedSlideImages[slot] === item.id;
+                          return (
+                            <button
+                              key={slot}
+                              type="button"
+                              onClick={() =>
+                                onAssignSlideImage(slot, isActive ? null : item.id)
+                              }
+                              className={`rounded-md px-2 py-0.5 text-[10px] font-bold transition ${
+                                isActive
+                                  ? 'bg-[#4E2D82] text-white shadow-sm'
+                                  : 'bg-slate-100 text-slate-600 hover:bg-purple-100 hover:text-[#4E2D82]'
+                              }`}
+                            >
+                              {isActive ? `✓ Slide ${slideNum}` : `Slide ${slideNum}`}
+                            </button>
+                          );
+                        })}
+                      </div>
                     )}
                   </div>
                 </div>

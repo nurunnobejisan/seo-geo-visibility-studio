@@ -150,16 +150,15 @@ describe('Step 3: PDF & Screenshot OCR AI Visibility Ingestion', () => {
     expect(res.summary.pagesCited).toBe(27);
   });
 
-  it('embeds framed Slide 4 dashboard image into 6-slide PPTX cleanly', async () => {
+  it('embeds framed Slide 4, 5, and 6 dashboard images into 6-slide PPTX cleanly', async () => {
+    const samplePng =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
     const base = buildDemoReportPayload('hilton-garden-inn-bloomington');
-    base.aiVisibility.slide4Image = {
-      dataUrl:
-        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-      width: 1200,
-      height: 675,
-    };
+    base.aiVisibility.slide4Image = { dataUrl: samplePng, width: 1200, height: 675 };
+    base.aiVisibility.slide5Image = { dataUrl: samplePng, width: 1200, height: 620 };
+    base.aiVisibility.slide6Image = { dataUrl: samplePng, width: 1200, height: 540 };
     const buf = await generateFinalSeoGeoDeck(base);
     expect(buf.subarray(0, 2).toString('utf8')).toBe('PK');
-    expect(buf.byteLength).toBeGreaterThan(10_000);
+    expect(buf.byteLength).toBeGreaterThan(20_000);
   });
 });

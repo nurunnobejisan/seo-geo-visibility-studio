@@ -44,6 +44,30 @@ export interface ExtractedSlideImage {
   dataUrl: string;
   width: number;
   height: number;
+  suggestedSlide?: 4 | 5 | 6;
+}
+
+/**
+ * Classifies extracted PDF or OCR screenshot text to the best-matching Cogwheel slide (4, 5, or 6).
+ */
+export function classifySlideSlotFromText(text: string): 4 | 5 | 6 | undefined {
+  const clean = text.trim();
+  if (!clean) return undefined;
+
+  const hasOverview =
+    /visibility score|platform visibility|brand sentiment|brand reputation|brand mentions|pages cited|website citations/i.test(
+      clean
+    );
+  const hasSovOrCited =
+    /share of voice|\bsov\b|top\s*10\s*cited|cited domains|cited websites/i.test(clean);
+  const hasTopics = /\bprompts\b|\bai platforms\b|\btopics?\b/i.test(clean);
+
+  if (hasSovOrCited && !hasOverview) return 5;
+  if (hasTopics && !hasOverview && !hasSovOrCited) return 6;
+  if (hasOverview) return 4;
+  if (hasSovOrCited) return 5;
+  if (hasTopics) return 6;
+  return undefined;
 }
 
 /**
@@ -141,6 +165,89 @@ function scaleCanvasForDeck(canvas: HTMLCanvasElement, maxWidth = 1500): HTMLCan
 }
 
 /**
+ * Splits a tall portrait dashboard PDF canvas along clean horizontal white gutters
+ * so multi-section Semrush PDF pages become crisp horizontal Slide 4 / 5 / 6 crops.
+ */
+function splitTallCanvasAtWhitespace(source: HTMLCanvasElement): HTMLCanvasElement[] {
+  if (source.height <= source.width * 1.15) {
+    return [scaleCanvasForDeck(source, 1500)];
+  }
+  const ctx = source.getContext('2d');
+  if (!ctx) return [scaleCanvasForDeck(source, 1500)];
+
+  const { width, height } = source;
+  const data = ctx.getImageData(0, 0, width, height).data;
+
+  // Measure non-white pixel density per horizontal scanline (step=2 for speed)
+  const isRowBlank = (y: number): boolean => {
+    let darkCount = 0;
+    let totalSamples = 0;
+    for (let x = 0; x < width; x += 4) {
+      totalSamples++;
+      const idx = (y * width + x) * 4;
+      if (
+        data[idx + 3] > 10 &&
+        (data[idx] < 245 || data[idx + 1] < 245 || data[idx + 2] < 245)
+      ) {
+        darkCount++;
+      }
+    }
+    return totalSamples > 0 && darkCount / totalSamples < 0.012;
+  };
+
+  const gutters: Array<{ start: number; end: number }> = [];
+  let inBlank = false;
+  let blankStart = 0;
+  for (let y = 0; y < height; y += 2) {
+    const blank = isRowBlank(y);
+    if (blank && !inBlank) {
+      inBlank = true;
+      blankStart = y;
+    } else if (!blank && inBlank) {
+      inBlank = false;
+      if (y - blankStart >= 22) {
+        gutters.push({ start: blankStart, end: y });
+      }
+    }
+  }
+
+  if (gutters.length === 0) {
+    return [scaleCanvasForDeck(source, 1500)];
+  }
+
+  const splitYs: number[] = [0];
+  for (const g of gutters) {
+    const mid = Math.round((g.start + g.end) / 2);
+    if (mid - splitYs[splitYs.length - 1] >= 180 && height - mid >= 160) {
+      splitYs.push(mid);
+    }
+  }
+  splitYs.push(height);
+
+  if (splitYs.length <= 2) {
+    return [scaleCanvasForDeck(source, 1500)];
+  }
+
+  const crops: HTMLCanvasElement[] = [];
+  for (let i = 0; i < splitYs.length - 1 && crops.length < 3; i++) {
+    const y0 = splitYs[i];
+    const h0 = splitYs[i + 1] - y0;
+    if (h0 < 160) continue;
+    const band = document.createElement('canvas');
+    band.width = width;
+    band.height = h0;
+    const bCtx = band.getContext('2d');
+    if (!bCtx) continue;
+    bCtx.fillStyle = '#ffffff';
+    bCtx.fillRect(0, 0, width, h0);
+    bCtx.drawImage(source, 0, y0, width, h0, 0, 0, width, h0);
+    crops.push(scaleCanvasForDeck(trimCanvasWhitespace(band), 1500));
+  }
+
+  return crops.length > 0 ? crops : [scaleCanvasForDeck(source, 1500)];
+}
+
+/**
  * Extracts text, deduplicates identical PDF pages, and captures crisp framed
  * dashboard image(s) in the browser from ANY size PDF (30+ MB supported).
  */
@@ -174,7 +281,7 @@ export async function extractPdfInBrowser(
     let trimmedCanvas: HTMLCanvasElement | null = null;
     if (typeof document !== 'undefined') {
       try {
-        const viewport = page.getViewport({ scale: 1.6 });
+        const viewport = page.getViewport({ scale: 1.75 });
         const canvas = document.createElement('canvas');
         canvas.width = Math.round(viewport.width);
         canvas.height = Math.round(viewport.height);
@@ -189,15 +296,7 @@ export async function extractPdfInBrowser(
             continue; // Exclude duplicate page completely!
           }
           seenFingerprints.push(fp);
-          trimmedCanvas = scaleCanvasForDeck(trimCanvasWhitespace(canvas), 1500);
-          if (uniqueImages.length < 3) {
-            uniqueImages.push({
-              label: `${file.name} (Page ${pageNum})`,
-              dataUrl: trimmedCanvas.toDataURL('image/jpeg', 0.86),
-              width: trimmedCanvas.width,
-              height: trimmedCanvas.height,
-            });
-          }
+          trimmedCanvas = trimCanvasWhitespace(canvas);
         }
       } catch {
         // Fallback to text-only if canvas render fails
@@ -205,14 +304,14 @@ export async function extractPdfInBrowser(
     }
 
     const content = await page.getTextContent();
-    const pageText = (content.items as Array<{ str?: string; hasEOL?: boolean }>)
+    let pageOrOcrText = (content.items as Array<{ str?: string; hasEOL?: boolean }>)
       .filter((item) => item.str != null)
       .map((item) => (item.str ?? '') + (item.hasEOL ? '\n' : ' '))
       .join('')
       .trim();
 
-    if (pageText) {
-      textParts.push(pageText);
+    if (pageOrOcrText) {
+      textParts.push(pageOrOcrText);
     } else if (trimmedCanvas && typeof document !== 'undefined') {
       // Image-only page -> run OCR on the unique rendered page
       onProgress(
@@ -222,13 +321,36 @@ export async function extractPdfInBrowser(
       const { createWorker } = await import('tesseract.js');
       const worker = await createWorker('eng');
       try {
-        const ocrRes = await worker.recognize(trimmedCanvas);
+        const ocrRes = await worker.recognize(scaleCanvasForDeck(trimmedCanvas, 1500));
         if (ocrRes.data.text?.trim()) {
-          textParts.push(ocrRes.data.text.trim());
+          pageOrOcrText = ocrRes.data.text.trim();
+          textParts.push(pageOrOcrText);
         }
       } finally {
         await worker.terminate();
       }
+    }
+
+    if (trimmedCanvas && uniqueImages.length < 9) {
+      const bands = splitTallCanvasAtWhitespace(trimmedCanvas);
+      const pageHint = classifySlideSlotFromText(pageOrOcrText);
+      bands.forEach((band, bandIdx) => {
+        if (uniqueImages.length >= 9) return;
+        const hint: 4 | 5 | 6 | undefined =
+          bands.length > 1
+            ? (([4, 5, 6] as const)[bandIdx] ?? pageHint)
+            : pageHint;
+        uniqueImages.push({
+          label:
+            bands.length > 1
+              ? `${file.name} (Page ${pageNum} • Part ${bandIdx + 1})`
+              : `${file.name} (Page ${pageNum})`,
+          dataUrl: band.toDataURL('image/jpeg', 0.88),
+          width: band.width,
+          height: band.height,
+          suggestedSlide: hint,
+        });
+      });
     }
   }
 

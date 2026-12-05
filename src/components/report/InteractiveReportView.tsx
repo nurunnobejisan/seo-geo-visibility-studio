@@ -460,62 +460,79 @@ export function InteractiveReportView({
         <SlideHeader title="AI Visibility Report" />
 
         <div className="grid gap-6 lg:grid-cols-12">
-          <div className="grid gap-5 md:grid-cols-2 lg:col-span-8">
-            <div className="rounded-2xl border border-slate-200 p-4">
-              <h3 className="mb-2 font-display text-sm font-bold text-slate-900">Share of Voice</h3>
-              <ShareOfVoiceDonut entries={payload.aiVisibility.shareOfVoice} />
-              <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200">
-                <table className="min-w-full divide-y divide-slate-200 text-xs">
-                  <thead className="bg-[#D9D2E9] text-slate-900">
-                    <tr>
-                      <th className="px-3 py-2 text-left font-display font-bold uppercase">Brand</th>
-                      <th className="px-3 py-2 text-right font-display font-bold uppercase">
-                        Share
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {payload.aiVisibility.shareOfVoice.map((c) => (
-                      <tr
-                        key={c.hotelName}
-                        className={c.isClient ? 'bg-purple-50 font-bold text-[#4E2D82]' : ''}
-                      >
-                        <td className="px-3 py-2">{c.hotelName}</td>
-                        <td className="px-3 py-2 text-right">{c.sovPct.toFixed(1)}%</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+          <div className="space-y-4 lg:col-span-8">
+            {payload.aiVisibility.slide5Image?.dataUrl ? (
+              <div className="overflow-hidden rounded-2xl border-2 border-slate-200 bg-white p-3 shadow-sm">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={payload.aiVisibility.slide5Image.dataUrl}
+                  alt="Share of Voice & Top 10 Cited Domains"
+                  className="mx-auto max-h-[460px] w-full rounded-xl object-contain"
+                />
               </div>
-            </div>
+            ) : null}
 
-            <div className="rounded-2xl border border-slate-200 p-4">
-              <h3 className="mb-2 font-display text-sm font-bold text-slate-900">
-                Top 10 Cited Domains
-              </h3>
-              <div className="overflow-x-auto rounded-xl border border-slate-200">
-                <table className="min-w-full divide-y divide-slate-200 text-xs">
-                  <thead className="bg-[#D9D2E9] text-slate-900">
-                    <tr>
-                      <th className="px-3 py-2 text-left font-display font-bold uppercase">
-                        Domain
-                      </th>
-                      <th className="px-3 py-2 text-right font-display font-bold uppercase">
-                        Citations
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {payload.aiVisibility.top10CitedDomains.slice(0, 10).map((d) => (
-                      <tr key={d.domain}>
-                        <td className="px-3 py-2 font-medium text-slate-800">{d.domain}</td>
-                        <td className="px-3 py-2 text-right font-semibold text-slate-900">
-                          {d.citations}
-                        </td>
+            <div className="grid gap-5 md:grid-cols-2">
+              <div className="rounded-2xl border border-slate-200 p-4">
+                <h3 className="mb-2 font-display text-sm font-bold text-slate-900">
+                  Share of Voice
+                </h3>
+                <ShareOfVoiceDonut entries={payload.aiVisibility.shareOfVoice} />
+                <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200">
+                  <table className="min-w-full divide-y divide-slate-200 text-xs">
+                    <thead className="bg-[#D9D2E9] text-slate-900">
+                      <tr>
+                        <th className="px-3 py-2 text-left font-display font-bold uppercase">
+                          Brand
+                        </th>
+                        <th className="px-3 py-2 text-right font-display font-bold uppercase">
+                          Share
+                        </th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {payload.aiVisibility.shareOfVoice.map((c) => (
+                        <tr
+                          key={c.hotelName}
+                          className={c.isClient ? 'bg-purple-50 font-bold text-[#4E2D82]' : ''}
+                        >
+                          <td className="px-3 py-2">{c.hotelName}</td>
+                          <td className="px-3 py-2 text-right">{c.sovPct.toFixed(1)}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 p-4">
+                <h3 className="mb-2 font-display text-sm font-bold text-slate-900">
+                  Top 10 Cited Domains
+                </h3>
+                <div className="overflow-x-auto rounded-xl border border-slate-200">
+                  <table className="min-w-full divide-y divide-slate-200 text-xs">
+                    <thead className="bg-[#D9D2E9] text-slate-900">
+                      <tr>
+                        <th className="px-3 py-2 text-left font-display font-bold uppercase">
+                          Domain
+                        </th>
+                        <th className="px-3 py-2 text-right font-display font-bold uppercase">
+                          Citations
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {payload.aiVisibility.top10CitedDomains.slice(0, 10).map((d) => (
+                        <tr key={d.domain}>
+                          <td className="px-3 py-2 font-medium text-slate-800">{d.domain}</td>
+                          <td className="px-3 py-2 text-right font-semibold text-slate-900">
+                            {d.citations}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           </div>
@@ -546,6 +563,17 @@ export function InteractiveReportView({
 
         <div className="grid gap-6 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-8">
+            {payload.aiVisibility.slide6Image?.dataUrl ? (
+              <div className="overflow-hidden rounded-2xl border-2 border-slate-200 bg-white p-3 shadow-sm">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={payload.aiVisibility.slide6Image.dataUrl}
+                  alt="Topic Visibility Performance"
+                  className="mx-auto max-h-[460px] w-full rounded-xl object-contain"
+                />
+              </div>
+            ) : null}
+
             <TopicVisibilityBarChart topics={payload.aiVisibility.topicScores} />
             <div className="overflow-x-auto rounded-xl border border-slate-200">
               <table className="min-w-full divide-y divide-slate-200 text-sm">
