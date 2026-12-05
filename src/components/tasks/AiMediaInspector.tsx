@@ -14,9 +14,12 @@ import {
 import { AiVisibilitySummary, normalizeShareOfVoice } from '@/tasks/ai-visibility/transformer';
 
 export interface UploadedAiPreviewItem {
+  id: string;
   name: string;
   type: string;
   previewUrl?: string;
+  width?: number;
+  height?: number;
 }
 
 function formatSovLines(entries: AiVisibilitySummary['shareOfVoice']): string {
@@ -33,6 +36,8 @@ function formatTopicLines(entries: AiVisibilitySummary['topicScores']): string {
 
 export function AiMediaInspector({
   items,
+  selectedSlide4ImageId,
+  onSelectSlide4Image,
   summary,
   extractedTextPreview,
   addingMore,
@@ -40,6 +45,8 @@ export function AiMediaInspector({
   onSaveSummary,
 }: {
   items: UploadedAiPreviewItem[];
+  selectedSlide4ImageId: string | null;
+  onSelectSlide4Image: (id: string | null) => void;
   summary: AiVisibilitySummary;
   extractedTextPreview?: string;
   addingMore?: boolean;
@@ -222,8 +229,27 @@ export function AiMediaInspector({
                       </span>
                     </div>
                   )}
-                  <div className="truncate border-t border-slate-100 px-2.5 py-1.5 text-[11px] font-medium text-slate-700">
-                    {item.name}
+                  <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-2.5 py-1.5">
+                    <span className="truncate text-[11px] font-medium text-slate-700">
+                      {item.name}
+                    </span>
+                    {item.previewUrl && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSelectSlide4Image(
+                            selectedSlide4ImageId === item.id ? null : item.id
+                          )
+                        }
+                        className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-bold transition ${
+                          selectedSlide4ImageId === item.id
+                            ? 'bg-brand text-slate-900'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        }`}
+                      >
+                        {selectedSlide4ImageId === item.id ? '✓ Slide 4' : 'Use Slide 4'}
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}

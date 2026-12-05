@@ -38,6 +38,7 @@ import { InteractiveReportView } from '@/components/report/InteractiveReportView
 import {
   compressImageForUpload,
   extractPdfInBrowser,
+  imageFileToSlideImage,
   isImageFileClient,
   isPdfFileClient,
   parseJsonResponseSafe,
@@ -126,6 +127,7 @@ export default function StudioPage() {
   // Step 3 state
   const [aiFiles, setAiFiles] = useState<File[]>([]);
   const [aiPreviewItems, setAiPreviewItems] = useState<UploadedAiPreviewItem[]>([]);
+  const [selectedSlide4ImageId, setSelectedSlide4ImageId] = useState<string | null>(null);
   const [aiPartials, setAiPartials] = useState<AiVisibilitySummary[]>([]);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiProgressPct, setAiProgressPct] = useState<number | null>(null);
@@ -147,6 +149,17 @@ export default function StudioPage() {
   const [logs, setLogs] = useState<TaskLogEntry[]>([]);
 
   const activePropertyName = propertyName.trim();
+
+  const activeSlide4Image = useMemo(() => {
+    if (!selectedSlide4ImageId) return null;
+    const match = aiPreviewItems.find((p) => p.id === selectedSlide4ImageId);
+    if (!match?.previewUrl) return null;
+    return {
+      dataUrl: match.previewUrl,
+      width: match.width,
+      height: match.height,
+    };
+  }, [aiPreviewItems, selectedSlide4ImageId]);
 
   const combinedPayload: FinalSeoGeoPayload = useMemo(
     () => ({
@@ -177,6 +190,7 @@ export default function StudioPage() {
             brandSentimentScore: aiResult.summary.brandSentimentScore,
             brandMentions: aiResult.summary.brandMentions,
             pagesCited: aiResult.summary.pagesCited,
+            slide4Image: activeSlide4Image,
             shareOfVoice: aiResult.summary.shareOfVoice,
             top10CitedDomains: aiResult.summary.top10CitedDomains,
             topicScores: aiResult.summary.topicScores,
@@ -186,12 +200,13 @@ export default function StudioPage() {
             brandSentimentScore: null,
             brandMentions: 0,
             pagesCited: 0,
+            slide4Image: activeSlide4Image,
             shareOfVoice: [],
             top10CitedDomains: [],
             topicScores: [],
           },
     }),
-    [activePropertyName, posResult, refResult, aiResult]
+    [activePropertyName, posResult, refResult, aiResult, activeSlide4Image]
   );
 
   useEffect(() => {
@@ -213,6 +228,7 @@ export default function StudioPage() {
     });
     setAiFiles([]);
     setAiPreviewItems([]);
+    setSelectedSlide4ImageId(null);
     setAiPartials([]);
     setAiResult(null);
     setAiExtractedText('');
@@ -351,7 +367,8 @@ export default function StudioPage() {
       });
     }
 
-    const newPreviews: UploadedAiPreviewItem[] = dedupedIncoming.map((f) => ({
+    const newPreviews: UploadedAiPreviewItem[] = dedupedIncoming.map((f, idx) => ({
+      id: `${Date.now()}-${idx}-${f.name}`,
       name: f.name,
       type: f.type || 'application/octet-stream',
       previewUrl: isImageFileClient(f) ? URL.createObjectURL(f) : undefined,
@@ -375,28 +392,52 @@ export default function StudioPage() {
       let latestResponse: AiApiResponse | null = null;
       const updatedPreviews = [...nextPreviews];
       const basePreviewOffset = appendMode ? aiPreviewItems.length : 0;
+      let firstCapturedImageId: string | null = appendMode ? selectedSlide4ImageId : null;
 
       for (let i = 0; i < dedupedIncoming.length; i++) {
         const rawFile = dedupedIncoming[i];
         const stepTag = dedupedIncoming.length > 1 ? `(${i + 1}/${dedupedIncoming.length}) ` : '';
 
-        // Path A: PDF (any size, including 30+ MB) -> extract text + Page 1 preview in browser
+        // Path A: PDF (any size, including 30+ MB) -> deduplicate pages, extract text + crisp Slide 4 image in browser
         if (isPdfFileClient(rawFile)) {
-          const { extractedText, pageOnePreviewUrl } = await extractPdfInBrowser(
-            rawFile,
-            (m, pct) => {
+          const { extractedText, uniqueImages, skippedDuplicatePages } =
+            await extractPdfInBrowser(rawFile, (m, pct) => {
               setAiStatusText(`${stepTag}${m}`);
               if (pct !== null) {
                 setAiProgressPct(Math.round(((i + pct / 100) / dedupedIncoming.length) * 88));
               }
-            }
-          );
+            });
 
-          if (pageOnePreviewUrl) {
-            updatedPreviews[basePreviewOffset + i] = {
-              ...updatedPreviews[basePreviewOffset + i],
-              previewUrl: pageOnePreviewUrl,
+          if (skippedDuplicatePages > 0) {
+            collectedWarnings.push(
+              `Excluded ${skippedDuplicatePages} duplicate page(s) inside "${rawFile.name}".`
+            );
+          }
+
+          if (uniqueImages.length > 0) {
+            const primary = uniqueImages[0];
+            const targetIdx = basePreviewOffset + i;
+            updatedPreviews[targetIdx] = {
+              ...updatedPreviews[targetIdx],
+              name: primary.label,
+              previewUrl: primary.dataUrl,
+              width: primary.width,
+              height: primary.height,
             };
+            if (!firstCapturedImageId) {
+              firstCapturedImageId = updatedPreviews[targetIdx].id;
+            }
+            // Add any additional unique PDF pages as optional selectable cards (without duplicating Slide 4)
+            uniqueImages.slice(1).forEach((extraImg, extraIdx) => {
+              updatedPreviews.push({
+                id: `${Date.now()}-pdf-${i}-${extraIdx}`,
+                name: extraImg.label,
+                type: 'image/jpeg',
+                previewUrl: extraImg.dataUrl,
+                width: extraImg.width,
+                height: extraImg.height,
+              });
+            });
             setAiPreviewItems([...updatedPreviews]);
           }
 
@@ -426,7 +467,7 @@ export default function StudioPage() {
           continue;
         }
 
-        // Path B: Screenshot / Image -> OCR on full-res image, then compress before upload
+        // Path B: Screenshot / Image -> OCR on full-res image, capture framed dataUrl for Slide 4, then compress before upload
         let ocrText = '';
         if (isImageFileClient(rawFile)) {
           ocrText = await runBrowserOcrSingleImage(rawFile, (m, pct) => {
@@ -436,6 +477,20 @@ export default function StudioPage() {
               setAiProgressPct(overall);
             }
           });
+          const slideImg = await imageFileToSlideImage(rawFile);
+          if (slideImg) {
+            const targetIdx = basePreviewOffset + i;
+            updatedPreviews[targetIdx] = {
+              ...updatedPreviews[targetIdx],
+              previewUrl: slideImg.dataUrl,
+              width: slideImg.width,
+              height: slideImg.height,
+            };
+            if (!firstCapturedImageId) {
+              firstCapturedImageId = updatedPreviews[targetIdx].id;
+            }
+            setAiPreviewItems([...updatedPreviews]);
+          }
         }
 
         setAiStatusText(`${stepTag}Optimizing ${rawFile.name}...`);
@@ -493,6 +548,9 @@ export default function StudioPage() {
       }
 
       setAiProgressPct(100);
+      if (firstCapturedImageId) {
+        setSelectedSlide4ImageId(firstCapturedImageId);
+      }
       setAiPartials(collectedPartials);
       setAiResult({
         outputFilename: finalResult.outputFilename,
@@ -887,6 +945,8 @@ export default function StudioPage() {
             {aiResult && aiPreviewItems.length > 0 && (
               <AiMediaInspector
                 items={aiPreviewItems}
+                selectedSlide4ImageId={selectedSlide4ImageId}
+                onSelectSlide4Image={setSelectedSlide4ImageId}
                 summary={aiResult.summary}
                 extractedTextPreview={aiExtractedText}
                 addingMore={aiLoading}

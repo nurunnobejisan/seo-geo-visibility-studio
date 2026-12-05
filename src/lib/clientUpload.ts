@@ -39,15 +39,120 @@ export function isPdfFileClient(file: File): boolean {
   return file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
 }
 
+export interface ExtractedSlideImage {
+  label: string;
+  dataUrl: string;
+  width: number;
+  height: number;
+}
+
 /**
- * Extracts text (and OCR fallback + Page 1 preview thumbnail) from ANY size PDF
- * directly in the browser using unpdf/PDF.js, so even 30+ MB PDFs never hit
- * Vercel's 4.5 MB request body limit.
+ * Computes a 16x16 grayscale pixel fingerprint for duplicate PDF page detection.
+ */
+function computeCanvasFingerprint(canvas: HTMLCanvasElement): number[] {
+  const thumb = document.createElement('canvas');
+  thumb.width = 16;
+  thumb.height = 16;
+  const ctx = thumb.getContext('2d');
+  if (!ctx) return [];
+  ctx.drawImage(canvas, 0, 0, 16, 16);
+  const imgData = ctx.getImageData(0, 0, 16, 16).data;
+  const gray: number[] = [];
+  for (let i = 0; i < imgData.length; i += 4) {
+    gray.push(Math.round(0.299 * imgData[i] + 0.587 * imgData[i + 1] + 0.114 * imgData[i + 2]));
+  }
+  return gray;
+}
+
+function areFingerprintsDuplicate(a: number[], b: number[]): boolean {
+  if (a.length === 0 || a.length !== b.length) return false;
+  let diffSum = 0;
+  for (let i = 0; i < a.length; i++) {
+    diffSum += Math.abs(a[i] - b[i]);
+  }
+  return diffSum / a.length < 4.5;
+}
+
+/**
+ * Crops excess solid-white borders from rendered PDF dashboard screenshots so they
+ * fill Slide 4 cleanly inside their frame.
+ */
+function trimCanvasWhitespace(source: HTMLCanvasElement): HTMLCanvasElement {
+  const ctx = source.getContext('2d');
+  if (!ctx) return source;
+  const { width, height } = source;
+  const data = ctx.getImageData(0, 0, width, height).data;
+
+  let top = height;
+  let bottom = 0;
+  let left = width;
+  let right = 0;
+
+  // Sample every 2px for speed
+  for (let y = 0; y < height; y += 2) {
+    for (let x = 0; x < width; x += 2) {
+      const idx = (y * width + x) * 4;
+      const r = data[idx];
+      const g = data[idx + 1];
+      const b = data[idx + 2];
+      const a = data[idx + 3];
+      if (a > 10 && (r < 246 || g < 246 || b < 246)) {
+        if (y < top) top = y;
+        if (y > bottom) bottom = y;
+        if (x < left) left = x;
+        if (x > right) right = x;
+      }
+    }
+  }
+
+  if (bottom <= top || right <= left) return source;
+
+  const pad = 12;
+  const cropX = Math.max(0, left - pad);
+  const cropY = Math.max(0, top - pad);
+  const cropW = Math.min(width - cropX, right - left + pad * 2);
+  const cropH = Math.min(height - cropY, bottom - top + pad * 2);
+
+  if (cropW < 100 || cropH < 100) return source;
+
+  const out = document.createElement('canvas');
+  out.width = cropW;
+  out.height = cropH;
+  const outCtx = out.getContext('2d');
+  if (!outCtx) return source;
+  outCtx.fillStyle = '#ffffff';
+  outCtx.fillRect(0, 0, cropW, cropH);
+  outCtx.drawImage(source, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+  return out;
+}
+
+function scaleCanvasForDeck(canvas: HTMLCanvasElement, maxWidth = 1500): HTMLCanvasElement {
+  if (canvas.width <= maxWidth) return canvas;
+  const scale = maxWidth / canvas.width;
+  const out = document.createElement('canvas');
+  out.width = Math.round(canvas.width * scale);
+  out.height = Math.round(canvas.height * scale);
+  const ctx = out.getContext('2d');
+  if (!ctx) return canvas;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, out.width, out.height);
+  ctx.drawImage(canvas, 0, 0, out.width, out.height);
+  return out;
+}
+
+/**
+ * Extracts text, deduplicates identical PDF pages, and captures crisp framed
+ * dashboard image(s) in the browser from ANY size PDF (30+ MB supported).
  */
 export async function extractPdfInBrowser(
   file: File,
   onProgress: (msg: string, pct: number | null) => void
-): Promise<{ extractedText: string; pageOnePreviewUrl?: string }> {
+): Promise<{
+  extractedText: string;
+  pageOnePreviewUrl?: string;
+  uniqueImages: ExtractedSlideImage[];
+  skippedDuplicatePages: number;
+}> {
   onProgress(`Reading PDF (${(file.size / (1024 * 1024)).toFixed(1)} MB)...`, 8);
   const arrayBuffer = await file.arrayBuffer();
   const { getDocumentProxy } = await import('unpdf');
@@ -55,14 +160,50 @@ export async function extractPdfInBrowser(
 
   const totalPages = pdf.numPages || 1;
   const textParts: string[] = [];
-  let pageOnePreviewUrl: string | undefined;
+  const uniqueImages: ExtractedSlideImage[] = [];
+  const seenFingerprints: number[][] = [];
+  let skippedDuplicatePages = 0;
 
   for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
     onProgress(
-      `Extracting PDF text (page ${pageNum}/${totalPages})...`,
-      Math.round((pageNum / totalPages) * 60)
+      `Inspecting PDF page ${pageNum}/${totalPages}...`,
+      Math.round((pageNum / totalPages) * 55)
     );
     const page = await pdf.getPage(pageNum);
+
+    let trimmedCanvas: HTMLCanvasElement | null = null;
+    if (typeof document !== 'undefined') {
+      try {
+        const viewport = page.getViewport({ scale: 1.6 });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(viewport.width);
+        canvas.height = Math.round(viewport.height);
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          await page.render({ canvasContext: ctx, viewport } as never).promise;
+          const fp = computeCanvasFingerprint(canvas);
+          if (seenFingerprints.some((prev) => areFingerprintsDuplicate(prev, fp))) {
+            skippedDuplicatePages++;
+            continue; // Exclude duplicate page completely!
+          }
+          seenFingerprints.push(fp);
+          trimmedCanvas = scaleCanvasForDeck(trimCanvasWhitespace(canvas), 1500);
+          if (uniqueImages.length < 3) {
+            uniqueImages.push({
+              label: `${file.name} (Page ${pageNum})`,
+              dataUrl: trimmedCanvas.toDataURL('image/jpeg', 0.86),
+              width: trimmedCanvas.width,
+              height: trimmedCanvas.height,
+            });
+          }
+        }
+      } catch {
+        // Fallback to text-only if canvas render fails
+      }
+    }
+
     const content = await page.getTextContent();
     const pageText = (content.items as Array<{ str?: string; hasEOL?: boolean }>)
       .filter((item) => item.str != null)
@@ -72,66 +213,79 @@ export async function extractPdfInBrowser(
 
     if (pageText) {
       textParts.push(pageText);
-    }
-
-    // Render Page 1 as a preview thumbnail for the Studio Inspector
-    if (pageNum === 1 && typeof document !== 'undefined') {
+    } else if (trimmedCanvas && typeof document !== 'undefined') {
+      // Image-only page -> run OCR on the unique rendered page
+      onProgress(
+        `Scanning PDF page ${pageNum}/${totalPages} via OCR...`,
+        60 + Math.round((pageNum / totalPages) * 30)
+      );
+      const { createWorker } = await import('tesseract.js');
+      const worker = await createWorker('eng');
       try {
-        const viewport = page.getViewport({ scale: 1.2 });
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.round(viewport.width);
-        canvas.height = Math.round(viewport.height);
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          await page.render({ canvasContext: ctx, viewport } as never).promise;
-          pageOnePreviewUrl = canvas.toDataURL('image/jpeg', 0.8);
-        }
-      } catch {
-        // Ignore thumbnail render error
-      }
-    }
-  }
-
-  let combinedText = textParts.join('\n\n').trim();
-
-  // If the PDF is scanned / rasterized (very little selectable text), OCR pages in browser
-  if (combinedText.replace(/\s+/g, '').length < 60 && typeof document !== 'undefined') {
-    const pagesToOcr = Math.min(totalPages, 10);
-    const { createWorker } = await import('tesseract.js');
-    const worker = await createWorker('eng');
-    const ocrParts: string[] = [];
-
-    try {
-      for (let pageNum = 1; pageNum <= pagesToOcr; pageNum++) {
-        onProgress(
-          `Scanning PDF page ${pageNum}/${pagesToOcr} via OCR...`,
-          60 + Math.round((pageNum / pagesToOcr) * 35)
-        );
-        const page = await pdf.getPage(pageNum);
-        const viewport = page.getViewport({ scale: 1.6 });
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.round(viewport.width);
-        canvas.height = Math.round(viewport.height);
-        const ctx = canvas.getContext('2d');
-        if (!ctx) continue;
-
-        await page.render({ canvasContext: ctx, viewport } as never).promise;
-        if (pageNum === 1 && !pageOnePreviewUrl) {
-          pageOnePreviewUrl = canvas.toDataURL('image/jpeg', 0.8);
-        }
-        const ocrRes = await worker.recognize(canvas);
+        const ocrRes = await worker.recognize(trimmedCanvas);
         if (ocrRes.data.text?.trim()) {
-          ocrParts.push(ocrRes.data.text.trim());
+          textParts.push(ocrRes.data.text.trim());
         }
+      } finally {
+        await worker.terminate();
       }
-    } finally {
-      await worker.terminate();
     }
-
-    combinedText = [combinedText, ...ocrParts].filter(Boolean).join('\n\n').trim();
   }
 
-  return { extractedText: combinedText, pageOnePreviewUrl };
+  return {
+    extractedText: textParts.join('\n\n').trim(),
+    pageOnePreviewUrl: uniqueImages[0]?.dataUrl,
+    uniqueImages,
+    skippedDuplicatePages,
+  };
+}
+
+/**
+ * Converts an uploaded screenshot File into a crisp, size-optimized dataUrl
+ * suitable for Slide 4 embedding in both Web Preview and PPTX.
+ */
+export async function imageFileToSlideImage(
+  file: File,
+  maxWidth = 1500
+): Promise<ExtractedSlideImage | null> {
+  if (!isImageFileClient(file) || typeof document === 'undefined') return null;
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(null);
+        return;
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      const trimmed = trimCanvasWhitespace(canvas);
+      resolve({
+        label: file.name,
+        dataUrl: trimmed.toDataURL('image/jpeg', 0.86),
+        width: trimmed.width,
+        height: trimmed.height,
+      });
+    };
+
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(null);
+    };
+
+    img.src = objectUrl;
+  });
 }
 
 /**

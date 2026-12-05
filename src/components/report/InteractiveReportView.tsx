@@ -296,76 +296,123 @@ export function InteractiveReportView({
         </div>
       </section>
 
-      {/* Slide 4: AI Visibility KPIs */}
+      {/* Slide 4: AI Visibility Progress (Framed Screenshot/KPIs + How to Read This Report) */}
       <section className="print-break rounded-3xl border border-slate-200/80 bg-white p-6 shadow-card md:p-8">
-        <div className="border-b border-slate-100 pb-4">
-          <p className="font-display text-xs font-bold uppercase tracking-wider text-slate-400">
-            Slide 04 • Step 3 Deliverable
-          </p>
-          <h2 className="font-display text-xl font-bold text-slate-900">
-            AI Visibility Progress — Executive Scorecard
-          </h2>
-          <p className="mt-1 text-xs text-slate-500">
-            Monitored weekly across 4 AI platforms using 20 fixed guest queries
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+          <div>
+            <p className="font-display text-xs font-bold uppercase tracking-wider text-slate-400">
+              Slide 04 • Step 3 Deliverable
+            </p>
+            <h2 className="font-display text-2xl font-bold text-[#4C1D95]">
+              AI Visibility Progress
+            </h2>
+          </div>
+          <span className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-300 bg-slate-50 font-display text-xs font-bold text-slate-700">
+            4
+          </span>
         </div>
 
-        <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-              Visibility Score
-            </p>
-            <p className="mt-1 font-display text-3xl font-extrabold text-slate-900">
-              {payload.aiVisibility.visibilityScorePct}%
-            </p>
-            <div className="mt-2 flex items-center gap-1 text-xs">
-              {payload.aiVisibility.visibilityScorePct > 30 ? (
-                <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
-                  <CheckCircle2 className="h-3.5 w-3.5" /> Above 30% benchmark
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 font-semibold text-amber-700">
-                  <AlertTriangle className="h-3.5 w-3.5" /> Target: &gt;30%
-                </span>
-              )}
+        <div className="mt-5 grid gap-6 lg:grid-cols-12">
+          {/* Left Panel: Framed Screenshot or KPI Scorecard */}
+          <div className="space-y-4 lg:col-span-8">
+            {payload.aiVisibility.slide4Image?.dataUrl ? (
+              <div className="overflow-hidden rounded-2xl border-2 border-slate-200 bg-white p-3 shadow-sm">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={payload.aiVisibility.slide4Image.dataUrl}
+                  alt="AI Visibility Progress Dashboard"
+                  className="mx-auto max-h-[460px] w-full rounded-xl object-contain"
+                />
+              </div>
+            ) : null}
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-3.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                  Visibility Score
+                </p>
+                <p className="mt-1 font-display text-2xl font-extrabold text-slate-900">
+                  {payload.aiVisibility.visibilityScorePct}%
+                </p>
+                <div className="mt-1 flex items-center gap-1 text-[11px]">
+                  {payload.aiVisibility.visibilityScorePct > 30 ? (
+                    <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
+                      <CheckCircle2 className="h-3 w-3" /> &gt;30% target
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 font-semibold text-amber-700">
+                      <AlertTriangle className="h-3 w-3" /> Target: &gt;30%
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-3.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                  Brand Sentiment
+                </p>
+                <p className="mt-1 font-display text-2xl font-extrabold text-slate-900">
+                  {payload.aiVisibility.brandSentimentScore !== null
+                    ? payload.aiVisibility.brandSentimentScore
+                    : '—'}
+                </p>
+                <p className="mt-1 text-[11px] text-slate-500">50 = factual neutral</p>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-3.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                  Brand Mentions
+                </p>
+                <p className="mt-1 font-display text-2xl font-extrabold text-slate-900">
+                  {payload.aiVisibility.brandMentions}
+                </p>
+                <p className="mt-1 text-[11px] text-slate-500">Across 4 AI platforms</p>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-3.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                  Pages Cited
+                </p>
+                <p className="mt-1 font-display text-2xl font-extrabold text-slate-900">
+                  {payload.aiVisibility.pagesCited}
+                </p>
+                <p className="mt-1 text-[11px] text-slate-500">Unique URLs cited</p>
+              </div>
             </div>
+
+            {!payload.aiVisibility.slide4Image?.dataUrl && (
+              <SentimentGauge score={payload.aiVisibility.brandSentimentScore} />
+            )}
           </div>
 
-          <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-              Brand Sentiment (0–100)
+          {/* Right Panel: How to Read This Report */}
+          <div className="rounded-2xl border-2 border-[#4C1D95] bg-white p-5 text-[11px] leading-relaxed text-slate-700 lg:col-span-4">
+            <h3 className="font-display text-sm font-bold text-slate-900 underline">
+              How to Read This Report:
+            </h3>
+            <p className="mt-3">
+              <strong className="text-slate-900">VISIBILITY SCORE:</strong> Every week we monitor
+              each AI using 20 fixed guest queries.{' '}
+              <span className="font-semibold italic text-rose-700">
+                There is no established KPI target for AI visibility. For the time being, we are
+                using the historical SEO ranking success rate of &gt;30% as our target. But the
+                higher the number, the better.
+              </span>
             </p>
-            <p className="mt-1 font-display text-3xl font-extrabold text-slate-900">
-              {payload.aiVisibility.brandSentimentScore !== null
-                ? payload.aiVisibility.brandSentimentScore
-                : '—'}
+            <p className="mt-2.5">
+              <strong className="text-slate-900">BRAND SENTIMENT:</strong> Measures
+              positive/neutral/negative connotations of AI responses. Closer to 50 is factual
+              neutral; above 50 indicates positive references.
             </p>
-            <p className="mt-2 text-xs text-slate-500">50 = factual neutral; &gt;50 = positive</p>
+            <p className="mt-2.5">
+              <strong className="text-slate-900">BRAND MENTIONS:</strong> Total mentions across the
+              4 AI platforms monitored. Higher is better.
+            </p>
+            <p className="mt-2.5">
+              <strong className="text-slate-900">PAGES CITED:</strong> Total unique URLs cited by
+              AI engines. See Top 10 Cited Domains on Slide 5.
+            </p>
           </div>
-
-          <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-              Brand Mentions
-            </p>
-            <p className="mt-1 font-display text-3xl font-extrabold text-slate-900">
-              {payload.aiVisibility.brandMentions}
-            </p>
-            <p className="mt-2 text-xs text-slate-500">Total across 4 AI engines</p>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-              Pages Cited
-            </p>
-            <p className="mt-1 font-display text-3xl font-extrabold text-slate-900">
-              {payload.aiVisibility.pagesCited}
-            </p>
-            <p className="mt-2 text-xs text-slate-500">Unique source URLs cited</p>
-          </div>
-        </div>
-
-        <div className="mt-5">
-          <SentimentGauge score={payload.aiVisibility.brandSentimentScore} />
         </div>
       </section>
 

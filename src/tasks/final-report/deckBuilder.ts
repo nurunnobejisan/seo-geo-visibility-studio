@@ -22,6 +22,7 @@ export interface FinalSeoGeoPayload {
     brandSentimentScore: number | null; // 50 = neutral factual, >50 = positive
     brandMentions: number;
     pagesCited: number;
+    slide4Image?: { dataUrl: string; width?: number; height?: number } | null;
     shareOfVoice: Array<{ hotelName: string; sovPct: number; isClient: boolean }>;
     top10CitedDomains: Array<{ domain: string; citations: number }>;
     topicScores: Array<{ topic: string; visibilityPct: number }>;
@@ -272,67 +273,210 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
     color: '4A5568',
   });
 
-  // SLIDE 4: AI Visibility KPI Scorecard
+  // SLIDE 4: AI Visibility Progress (Framed Screenshot/KPIs + How to Read This Report)
   const s4 = pptx.addSlide();
-  s4.addText('AI Visibility Progress — Executive Scorecard', {
-    x: 0.6,
-    y: 0.4,
-    w: 12,
-    h: 0.6,
-    fontSize: 24,
+  s4.background = { color: 'FFFFFF' };
+
+  // Centered Title Box
+  s4.addShape(pptx.ShapeType.rect, {
+    x: 2.9,
+    y: 0.25,
+    w: 7.5,
+    h: 0.68,
+    fill: { color: 'FFFFFF' },
+    line: { color: '94A3B8', pt: 1 },
+  });
+  s4.addText('AI Visibility Progress', {
+    x: 2.9,
+    y: 0.25,
+    w: 7.5,
+    h: 0.68,
+    fontSize: 26,
     bold: true,
-    color: '1B365D',
+    align: 'center',
+    valign: 'middle',
+    color: '4C1D95',
     fontFace: 'Calibri',
   });
-  s4.addText('Monitored weekly across 4 AI platforms using 20 fixed guest queries', {
-    x: 0.6,
-    y: 1.0,
-    w: 12,
-    h: 0.4,
-    fontSize: 12,
-    color: '4A5568',
+
+  // Top-right Slide Number Badge
+  s4.addShape(pptx.ShapeType.ellipse, {
+    x: 12.25,
+    y: 0.28,
+    w: 0.58,
+    h: 0.58,
+    fill: { color: 'F1F5F9' },
+    line: { color: '64748B', pt: 1.2 },
   });
-  const kpis = [
-    { label: 'Visibility Score (Target >30%)', val: `${payload.aiVisibility.visibilityScorePct}%` },
+  s4.addText('4', {
+    x: 12.25,
+    y: 0.28,
+    w: 0.58,
+    h: 0.58,
+    fontSize: 14,
+    bold: true,
+    align: 'center',
+    valign: 'middle',
+    color: '334155',
+    fontFace: 'Calibri',
+  });
+
+  // Left Panel: Crisp Framed Dashboard Image (or 4 KPI Cards if no image attached)
+  const slide4Img = payload.aiVisibility.slide4Image;
+  if (slide4Img?.dataUrl) {
+    const frameX = 0.35;
+    const frameY = 1.18;
+    const frameW = 8.15;
+    const frameH = 5.82;
+
+    s4.addShape(pptx.ShapeType.roundRect, {
+      x: frameX,
+      y: frameY,
+      w: frameW,
+      h: frameH,
+      rectRadius: 0.06,
+      fill: { color: 'FFFFFF' },
+      line: { color: 'CBD5E1', pt: 1.2 },
+      shadow: {
+        type: 'outer',
+        color: '0F172A',
+        opacity: 0.1,
+        blur: 6,
+        offset: 2,
+        angle: 45,
+      },
+    });
+
+    const maxInnerW = frameW - 0.28;
+    const maxInnerH = frameH - 0.28;
+    const natW = slide4Img.width && slide4Img.width > 0 ? slide4Img.width : 16;
+    const natH = slide4Img.height && slide4Img.height > 0 ? slide4Img.height : 9;
+    const imgRatio = natW / natH;
+    const boxRatio = maxInnerW / maxInnerH;
+
+    const fitW = imgRatio >= boxRatio ? maxInnerW : maxInnerH * imgRatio;
+    const fitH = imgRatio >= boxRatio ? maxInnerW / imgRatio : maxInnerH;
+    const imgX = frameX + (frameW - fitW) / 2;
+    const imgY = frameY + (frameH - fitH) / 2;
+
+    s4.addImage({
+      data: slide4Img.dataUrl,
+      x: imgX,
+      y: imgY,
+      w: fitW,
+      h: fitH,
+      sizing: { type: 'contain', w: fitW, h: fitH },
+    });
+  } else {
+    const kpis = [
+      { label: 'Visibility Score (Target >30%)', val: `${payload.aiVisibility.visibilityScorePct}%` },
+      {
+        label: 'Brand Sentiment (50 = Neutral)',
+        val:
+          payload.aiVisibility.brandSentimentScore !== null
+            ? `${payload.aiVisibility.brandSentimentScore} / 100`
+            : '—',
+      },
+      { label: 'Brand Mentions (4 Platforms)', val: String(payload.aiVisibility.brandMentions) },
+      { label: 'Pages Cited (Unique URLs)', val: String(payload.aiVisibility.pagesCited) },
+    ];
+    kpis.forEach((kpi, i) => {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const xPos = 0.45 + col * 4.05;
+      const yPos = 1.45 + row * 2.55;
+      s4.addShape(pptx.ShapeType.roundRect, {
+        x: xPos,
+        y: yPos,
+        w: 3.8,
+        h: 2.2,
+        rectRadius: 0.08,
+        fill: { color: 'F8FAFC' },
+        line: { color: 'CBD5E1', pt: 1 },
+      });
+      s4.addText(kpi.val, {
+        x: xPos,
+        y: yPos + 0.35,
+        w: 3.8,
+        h: 0.85,
+        fontSize: 28,
+        bold: true,
+        align: 'center',
+        color: '1B365D',
+        fontFace: 'Calibri',
+      });
+      s4.addText(kpi.label, {
+        x: xPos + 0.15,
+        y: yPos + 1.3,
+        w: 3.5,
+        h: 0.65,
+        fontSize: 11,
+        align: 'center',
+        color: '475569',
+        fontFace: 'Calibri',
+      });
+    });
+  }
+
+  // Right Panel: Rounded Purple-Bordered "How to Read This Report:" Box
+  s4.addShape(pptx.ShapeType.roundRect, {
+    x: 8.72,
+    y: 1.12,
+    w: 4.26,
+    h: 5.95,
+    rectRadius: 0.12,
+    fill: { color: 'FFFFFF' },
+    line: { color: '4C1D95', pt: 1.8 },
+  });
+  s4.addText(
+    [
+      {
+        text: 'How to Read This Report:\n\n',
+        options: { bold: true, underline: { style: 'sng' }, fontSize: 10.5, color: '0F172A' },
+      },
+      { text: 'VISIBILITY SCORE: ', options: { bold: true, fontSize: 8.2, color: '0F172A' } },
+      {
+        text: 'Every week we monitor each AI using 20 queries. While there are literally an infinite number of queries that can be monitored, we have selected a sampling to represent typical questions guests may ask, such as: "What are the best hotels around [location name]?" or "What hotels give me easy access to [location name]?" This list is fixed and cannot be modified at this time. ',
+        options: { fontSize: 8.2, color: '1E293B' },
+      },
+      {
+        text: 'There is no established KPI target for AI visibility. For the time being, we are using the historical SEO ranking success rate of >30% as our target. But the higher the number, the better.\n\n',
+        options: { bold: true, italic: true, fontSize: 8.2, color: 'B91C1C' },
+      },
+      { text: 'BRAND SENTIMENT: ', options: { bold: true, fontSize: 8.2, color: '0F172A' } },
+      {
+        text: 'We monitor the positive/neutral/negative connotations of the AI responses we receive that mention your property. The farther from 50 you get indicates the AI is using more negative references to you than neutral or positive. The closer to 50 indicates mostly factual references. The farther above 50 indicates mostly positive references.\n\n',
+        options: { fontSize: 8.2, color: '1E293B' },
+      },
+      { text: 'BRAND MENTIONS: ', options: { bold: true, fontSize: 8.2, color: '0F172A' } },
+      {
+        text: 'This number does NOT correlate to the "Visibility Score". This number simply adds up the total number of times your property was mentioned across the 4 platforms we monitor. The higher the number the better.\n\n',
+        options: { fontSize: 8.2, color: '1E293B' },
+      },
+      { text: 'PAGES CITED: ', options: { bold: true, fontSize: 8.2, color: '0F172A' } },
+      {
+        text: 'This tells us the total number of URLs the AIs are using to base their answers. Reference the "Top 10 Cited Domains" box on the next page to see domains like tripadvisor, reddit, Expedia, and Brand.com.',
+        options: { fontSize: 8.2, color: '1E293B' },
+      },
+    ],
     {
-      label: 'Brand Sentiment (50 = Neutral)',
-      val:
-        payload.aiVisibility.brandSentimentScore !== null
-          ? `${payload.aiVisibility.brandSentimentScore} / 100`
-          : '—',
-    },
-    { label: 'Brand Mentions (4 Platforms)', val: String(payload.aiVisibility.brandMentions) },
-    { label: 'Pages Cited (Unique URLs)', val: String(payload.aiVisibility.pagesCited) },
-  ];
-  kpis.forEach((kpi, i) => {
-    const xPos = 0.6 + i * 3.1;
-    s4.addShape(pptx.ShapeType.rect, {
-      x: xPos,
-      y: 1.65,
-      w: 2.9,
-      h: 2.1,
-      fill: { color: 'EDF2F7' },
-      line: { color: 'CBD5E0' },
-    });
-    s4.addText(kpi.val, {
-      x: xPos,
-      y: 1.95,
-      w: 2.9,
-      h: 0.85,
-      fontSize: 26,
-      bold: true,
-      align: 'center',
-      color: '1B365D',
-    });
-    s4.addText(kpi.label, {
-      x: xPos + 0.1,
-      y: 2.9,
-      w: 2.7,
-      h: 0.65,
-      fontSize: 10,
-      align: 'center',
-      color: '4A5568',
-    });
+      x: 8.88,
+      y: 1.24,
+      w: 3.94,
+      h: 5.72,
+      valign: 'top',
+      fontFace: 'Calibri',
+    }
+  );
+
+  // Bottom Purple Accent Bar
+  s4.addShape(pptx.ShapeType.rect, {
+    x: 0,
+    y: 7.22,
+    w: 13.333,
+    h: 0.28,
+    fill: { color: '4C1D95' },
+    line: { color: '4C1D95' },
   });
 
   // SLIDE 5: Share of Voice & Top 10 Cited Domains
