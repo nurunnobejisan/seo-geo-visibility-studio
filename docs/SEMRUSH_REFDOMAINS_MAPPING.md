@@ -16,7 +16,6 @@
    - Reject domains that fail DNS/TLS, return `404`/`410`/`5xx`, match parked-domain signatures (`hugedomains`, `dan.com`, `sedo`, `godaddy parked`, `domain is for sale`), or match adult/gambling/pharma/malware/link-farm blocklists.
    - Never fabricate metrics; missing optional fields remain blank with a warning logged.
 
-## 3. Workbook Tabs & Column Layout
-- **Tab 1: `Referring Domains`** (Active & New, `ascore > 6`, Live & Brand-Safe) — Columns: `Domain`, `Authority Score`, `Backlinks`, `First Seen`, `Last Seen`, `Status`, `HTTP`, `Website Title`. Sorted by `Authority Score` DESC, `Backlinks` DESC.
-- **Tab 2: `Lost Referring Domains (2025)`** (`ascore > 6`, Lost in 2025, Brand-Safe) — Columns: `Domain`, `Authority Score`, `Backlinks`, `First Seen`, `Last Seen (2025)`, `Status`. Sorted by `Authority Score` DESC.
-- **Tab 3: `Slide 3 Summary`** — Property Name, Start/End Backlinks, Backlink Gain, Start/End Ref Domains, Ref Domain Gain, High-Authority Count (`20–100`), Top 3 New Domains, Top 3 Lost (2025) Domains, and auto-generated Progress Analysis copy.
+## 3. Workbook Tab & Column Layout
+- **Tab: `Referring Domains`** (Active & New, `ascore > 6`, Live & Brand-Safe) — Exact 5 columns: `Domain ascore`, `Domain`, `Backlinks`, `First seen`, `Last seen`. Sorted by `Domain ascore` DESC, `Backlinks` DESC.
+- Slide 3 KPIs (`20–100` count, Top 3 New, Top 3 Lost 2025, Progress Analysis narrative) are computed in memory for the Studio summary and 6-slide report.
