@@ -4,7 +4,18 @@ import { buildDeliverableFilename } from '../shared/filename';
 
 export interface FinalSeoGeoPayload {
   propertyName: string;
-  topKeywords: Array<{ keyword: string; ranking: number; volume: number | null }>;
+  topKeywords: Array<{
+    keyword: string;
+    ranking: number;
+    volume: number | null;
+    positionGain?: number | null;
+  }>;
+  rankBuckets?: {
+    top3: number;
+    pos4_10: number;
+    pos11_20: number;
+    pos21_40: number;
+  };
   backlinks: Slide3BacklinkSummary;
   aiVisibility: {
     visibilityScorePct: number; // Target > 30%

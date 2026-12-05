@@ -71,17 +71,18 @@ export function buildDemoReportPayload(slugOrName?: string): FinalSeoGeoPayload 
 
   return {
     propertyName: preset.propertyName,
+    rankBuckets: { top3: 3, pos4_10: 7, pos11_20: 14, pos21_40: 22 },
     topKeywords: [
-      { keyword: `${preset.propertyName.toLowerCase()}`, ranking: 1, volume: 1900 },
-      { keyword: `hotels in ${preset.market.toLowerCase()}`, ranking: 4, volume: 3600 },
-      { keyword: `extended stay hotel ${preset.market.split(',')[0].toLowerCase()}`, ranking: 3, volume: 880 },
-      { keyword: `pet friendly hotel ${preset.market.split(',')[0].toLowerCase()}`, ranking: 5, volume: 720 },
-      { keyword: `hotels with breakfast ${preset.market.split(',')[0].toLowerCase()}`, ranking: 6, volume: 590 },
-      { keyword: `business hotel near ${preset.market.split(',')[0].toLowerCase()}`, ranking: 7, volume: 480 },
-      { keyword: `suite hotel ${preset.market.split(',')[0].toLowerCase()}`, ranking: 4, volume: 390 },
-      { keyword: `meeting space hotel ${preset.market.split(',')[0].toLowerCase()}`, ranking: 8, volume: 260 },
-      { keyword: `group block hotel ${preset.market.split(',')[0].toLowerCase()}`, ranking: 9, volume: 210 },
-      { keyword: `weekend stay ${preset.market.split(',')[0].toLowerCase()}`, ranking: 10, volume: 320 },
+      { keyword: `${preset.propertyName.toLowerCase()}`, ranking: 1, volume: 1900, positionGain: 4 },
+      { keyword: `hotels in ${preset.market.toLowerCase()}`, ranking: 4, volume: 3600, positionGain: 7 },
+      { keyword: `extended stay hotel ${preset.market.split(',')[0].toLowerCase()}`, ranking: 3, volume: 880, positionGain: 9 },
+      { keyword: `pet friendly hotel ${preset.market.split(',')[0].toLowerCase()}`, ranking: 5, volume: 720, positionGain: 6 },
+      { keyword: `hotels with breakfast ${preset.market.split(',')[0].toLowerCase()}`, ranking: 6, volume: 590, positionGain: 11 },
+      { keyword: `business hotel near ${preset.market.split(',')[0].toLowerCase()}`, ranking: 7, volume: 480, positionGain: 5 },
+      { keyword: `suite hotel ${preset.market.split(',')[0].toLowerCase()}`, ranking: 4, volume: 390, positionGain: 4 },
+      { keyword: `meeting space hotel ${preset.market.split(',')[0].toLowerCase()}`, ranking: 8, volume: 260, positionGain: 8 },
+      { keyword: `group block hotel ${preset.market.split(',')[0].toLowerCase()}`, ranking: 9, volume: 210, positionGain: 6 },
+      { keyword: `weekend stay ${preset.market.split(',')[0].toLowerCase()}`, ranking: 10, volume: 320, positionGain: 5 },
     ],
     backlinks: {
       propertyName: preset.propertyName,

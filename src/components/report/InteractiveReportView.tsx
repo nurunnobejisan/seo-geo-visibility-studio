@@ -5,6 +5,7 @@ import { Download, Printer, ExternalLink, CheckCircle2, AlertTriangle } from 'lu
 import type { FinalSeoGeoPayload } from '@/tasks/final-report/deckBuilder';
 import {
   BacklinkGrowthChart,
+  KeywordRankDistributionBar,
   SentimentGauge,
   ShareOfVoiceDonut,
   TopicVisibilityBarChart,
@@ -54,19 +55,19 @@ export function InteractiveReportView({
 
   return (
     <div className="space-y-8">
-      {/* Toolbar */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-5 py-3.5 shadow-sm">
+      {/* Dark Slate-900 Executive Action Toolbar */}
+      <div className="no-print flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900 px-6 py-4 text-white shadow-lg">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <p className="font-display text-[11px] font-bold uppercase tracking-wider text-brand">
             6-Slide Executive Deliverable
           </p>
-          <h2 className="text-base font-bold text-navy-800">{payload.propertyName}</h2>
+          <h2 className="font-display text-base font-bold text-white">{payload.propertyName}</h2>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-xs font-semibold text-white transition hover:border-slate-500 hover:bg-slate-700"
           >
             <Printer className="h-4 w-4" />
             Print / Save PDF
@@ -75,7 +76,7 @@ export function InteractiveReportView({
             type="button"
             onClick={handleDownloadPptx}
             disabled={downloading}
-            className="inline-flex items-center gap-2 rounded-lg bg-navy-800 px-4 py-2 text-xs font-semibold text-white hover:bg-navy-700 disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-xl bg-brand px-5 py-2.5 font-display text-xs font-bold text-slate-900 shadow-glow transition hover:bg-brand-light disabled:opacity-60"
           >
             <Download className="h-4 w-4" />
             {downloading ? 'Generating Deck...' : 'Download .pptx'}
@@ -84,55 +85,80 @@ export function InteractiveReportView({
       </div>
 
       {downloadError && (
-        <div className="no-print rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-700">
+        <div className="no-print rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
           {downloadError}
         </div>
       )}
 
       {/* Slide 1: Cover */}
-      <section className="print-break overflow-hidden rounded-2xl bg-navy-800 p-8 text-white shadow-md md:p-12">
-        <div className="mb-4 h-1.5 w-16 rounded-full bg-sky-400" />
-        <p className="text-xs font-semibold uppercase tracking-widest text-sky-200">
-          Slide 1 — Cover
+      <section className="print-break overflow-hidden rounded-3xl border border-slate-800 bg-slate-900 p-8 text-white shadow-card md:p-12">
+        <div className="mb-5 h-1.5 w-16 rounded-full bg-brand" />
+        <p className="font-display text-xs font-bold uppercase tracking-widest text-brand">
+          Slide 01 • Cover
         </p>
-        <h1 className={`mt-3 font-bold tracking-tight ${compact ? 'text-2xl' : 'text-3xl md:text-4xl'}`}>
+        <h1
+          className={`mt-3 font-display font-extrabold tracking-tight text-white ${
+            compact ? 'text-2xl' : 'text-3xl md:text-4xl'
+          }`}
+        >
           {payload.propertyName}
         </h1>
-        <p className="mt-2 text-lg font-medium text-sky-200">Final SEO/GEO Analysis Report</p>
-        <p className="mt-6 text-xs text-slate-300">
-          Organic Search • Backlinking & Authority • AI Visibility (ChatGPT, Perplexity, Gemini, AI Overviews)
+        <p className="mt-2 font-display text-lg font-medium text-slate-300">
+          Final SEO/GEO Analysis Report
+        </p>
+        <p className="mt-6 text-xs text-slate-400">
+          Organic Search • Backlinking &amp; Authority • AI Visibility (ChatGPT, Perplexity, Gemini,
+          AI Overviews)
         </p>
       </section>
 
       {/* Slide 2: Total Keyword Ranking Summary */}
-      <section className="print-break rounded-2xl border border-slate-200 bg-white p-6 shadow-sm md:p-8">
+      <section className="print-break rounded-3xl border border-slate-200/80 bg-white p-6 shadow-card md:p-8">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Slide 2 — Step 1 Deliverable
+            <p className="font-display text-xs font-bold uppercase tracking-wider text-slate-400">
+              Slide 02 • Step 1 Deliverable
             </p>
-            <h2 className="text-xl font-bold text-navy-800">Total Keyword Ranking Summary</h2>
+            <h2 className="font-display text-xl font-bold text-slate-900">
+              Total Keyword Ranking Summary
+            </h2>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
-            <ExternalLink className="h-3.5 w-3.5" />
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-brand/30 bg-brand-50 px-3 py-1 text-xs font-semibold text-slate-800">
+            <ExternalLink className="h-3.5 w-3.5 text-brand-dark" />
             {payload.propertyName} - Organic Positions.xlsx
           </span>
         </div>
 
-        <div className="mt-5 overflow-x-auto">
+        {payload.rankBuckets && (
+          <div className="mt-5">
+            <KeywordRankDistributionBar buckets={payload.rankBuckets} />
+          </div>
+        )}
+
+        <div className="mt-5 overflow-hidden rounded-2xl border border-slate-200/80">
           <table className="min-w-full divide-y divide-slate-200 text-sm">
-            <thead className="bg-navy-800 text-white">
+            <thead className="bg-slate-900 text-white">
               <tr>
-                <th className="px-4 py-2.5 text-left font-semibold">Top Keywords Gained</th>
-                <th className="px-4 py-2.5 text-right font-semibold">Ranking</th>
-                <th className="px-4 py-2.5 text-right font-semibold">Search Volume</th>
+                <th className="px-4 py-3 text-left font-display text-xs font-bold uppercase tracking-wider">
+                  Top Keywords Gained
+                </th>
+                <th className="px-4 py-3 text-right font-display text-xs font-bold uppercase tracking-wider">
+                  Ranking
+                </th>
+                <th className="px-4 py-3 text-right font-display text-xs font-bold uppercase tracking-wider">
+                  Search Volume
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {payload.topKeywords.slice(0, 11).map((k, idx) => (
-                <tr key={`${k.keyword}-${idx}`} className={idx % 2 === 1 ? 'bg-slate-50' : ''}>
+                <tr key={`${k.keyword}-${idx}`} className={idx % 2 === 1 ? 'bg-slate-50/70' : ''}>
                   <td className="px-4 py-2.5 font-medium text-slate-800">{k.keyword}</td>
-                  <td className="px-4 py-2.5 text-right font-semibold text-navy-800">#{k.ranking}</td>
+                  <td className="px-4 py-2.5 text-right">
+                    <span className="rounded-md bg-brand-50 px-2 py-0.5 font-semibold text-slate-900 border border-brand/30">
+                      #{k.ranking}
+                    </span>
+                  </td>
                   <td className="px-4 py-2.5 text-right text-slate-600">
                     {k.volume !== null ? k.volume.toLocaleString() : '—'}
                   </td>
@@ -151,28 +177,30 @@ export function InteractiveReportView({
       </section>
 
       {/* Slide 3: Backlinking & Referring Domains */}
-      <section className="print-break rounded-2xl border border-slate-200 bg-white p-6 shadow-sm md:p-8">
+      <section className="print-break rounded-3xl border border-slate-200/80 bg-white p-6 shadow-card md:p-8">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Slide 3 — Step 2 Deliverable
+            <p className="font-display text-xs font-bold uppercase tracking-wider text-slate-400">
+              Slide 03 • Step 2 Deliverable
             </p>
-            <h2 className="text-xl font-bold text-navy-800">Backlinking &amp; Referring Domains</h2>
+            <h2 className="font-display text-xl font-bold text-slate-900">
+              Backlinking &amp; Referring Domains
+            </h2>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
-            <ExternalLink className="h-3.5 w-3.5" />
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-brand/30 bg-brand-50 px-3 py-1 text-xs font-semibold text-slate-800">
+            <ExternalLink className="h-3.5 w-3.5 text-brand-dark" />
             {payload.propertyName} - Referring Domains.xlsx
           </span>
         </div>
 
-        <div className="mt-4 rounded-xl border border-sky-100 bg-sky-50/70 p-4 text-sm leading-relaxed text-slate-700">
-          <span className="font-semibold text-navy-800">Progress Analysis: </span>
+        <div className="mt-4 rounded-2xl border border-brand/30 bg-brand-50/70 p-4 text-sm leading-relaxed text-slate-800">
+          <span className="font-display font-bold text-slate-900">Progress Analysis: </span>
           {payload.backlinks.progressAnalysisText}
         </div>
 
         <div className="mt-5 grid gap-4 md:grid-cols-2">
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
+            <h3 className="font-display text-xs font-bold uppercase tracking-wider text-emerald-800">
               New Referring Domains (Top 3 Live &amp; Brand-Safe)
             </h3>
             <ul className="mt-2.5 space-y-1.5 text-sm font-semibold text-emerald-900">
@@ -184,8 +212,8 @@ export function InteractiveReportView({
             </ul>
           </div>
 
-          <div className="rounded-xl border border-rose-200 bg-rose-50/60 p-4">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-rose-800">
+          <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-4">
+            <h3 className="font-display text-xs font-bold uppercase tracking-wider text-rose-800">
               Lost Referring Domains (2025)
             </h3>
             <ul className="mt-2.5 space-y-1.5 text-sm font-semibold text-rose-900">
@@ -199,46 +227,52 @@ export function InteractiveReportView({
         </div>
 
         <div className="mt-6 grid items-center gap-6 md:grid-cols-2">
-          <div className="overflow-hidden rounded-xl border border-slate-200">
+          <div className="overflow-hidden rounded-2xl border border-slate-200/80">
             <table className="min-w-full divide-y divide-slate-200 text-sm">
-              <thead className="bg-navy-800 text-white">
+              <thead className="bg-slate-900 text-white">
                 <tr>
-                  <th className="px-4 py-2 text-left font-semibold">Metric</th>
-                  <th className="px-4 py-2 text-right font-semibold">Backlinks</th>
-                  <th className="px-4 py-2 text-right font-semibold">Ref Domains</th>
+                  <th className="px-4 py-2.5 text-left font-display text-xs font-bold uppercase">
+                    Metric
+                  </th>
+                  <th className="px-4 py-2.5 text-right font-display text-xs font-bold uppercase">
+                    Backlinks
+                  </th>
+                  <th className="px-4 py-2.5 text-right font-display text-xs font-bold uppercase">
+                    Ref Domains
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 <tr>
-                  <td className="px-4 py-2 text-slate-600">Project Start</td>
-                  <td className="px-4 py-2 text-right font-medium">
+                  <td className="px-4 py-2.5 text-slate-600">Project Start</td>
+                  <td className="px-4 py-2.5 text-right font-medium">
                     {payload.backlinks.projectStartBacklinks ?? '—'}
                   </td>
-                  <td className="px-4 py-2 text-right font-medium">
+                  <td className="px-4 py-2.5 text-right font-medium">
                     {payload.backlinks.projectStartRefDomains ?? '—'}
                   </td>
                 </tr>
                 <tr>
-                  <td className="px-4 py-2 text-slate-600">Project End (ascore &gt; 6)</td>
-                  <td className="px-4 py-2 text-right font-medium">
+                  <td className="px-4 py-2.5 text-slate-600">Project End (ascore &gt; 6)</td>
+                  <td className="px-4 py-2.5 text-right font-medium">
                     {payload.backlinks.projectEndBacklinks ?? '—'}
                   </td>
-                  <td className="px-4 py-2 text-right font-medium">
+                  <td className="px-4 py-2.5 text-right font-medium">
                     {payload.backlinks.projectEndRefDomains}
                   </td>
                 </tr>
-                <tr className="bg-slate-50 font-bold text-navy-800">
-                  <td className="px-4 py-2">Gain</td>
-                  <td className="px-4 py-2 text-right">
+                <tr className="bg-brand-50/70 font-bold text-slate-900">
+                  <td className="px-4 py-2.5">Gain</td>
+                  <td className="px-4 py-2.5 text-right">
                     {payload.backlinks.backlinksGain ?? '—'}
                   </td>
-                  <td className="px-4 py-2 text-right">
+                  <td className="px-4 py-2.5 text-right">
                     {payload.backlinks.refDomainsGain ?? '—'}
                   </td>
                 </tr>
                 <tr>
-                  <td className="px-4 py-2 text-slate-600">Authority Score 20–100</td>
-                  <td colSpan={2} className="px-4 py-2 text-right font-bold text-emerald-700">
+                  <td className="px-4 py-2.5 text-slate-600">Authority Score 20–100</td>
+                  <td colSpan={2} className="px-4 py-2.5 text-right font-bold text-emerald-700">
                     {payload.backlinks.highAuthorityCount20to100} domains
                   </td>
                 </tr>
@@ -256,12 +290,12 @@ export function InteractiveReportView({
       </section>
 
       {/* Slide 4: AI Visibility KPIs */}
-      <section className="print-break rounded-2xl border border-slate-200 bg-white p-6 shadow-sm md:p-8">
+      <section className="print-break rounded-3xl border border-slate-200/80 bg-white p-6 shadow-card md:p-8">
         <div className="border-b border-slate-100 pb-4">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Slide 4 — Step 3 Deliverable
+          <p className="font-display text-xs font-bold uppercase tracking-wider text-slate-400">
+            Slide 04 • Step 3 Deliverable
           </p>
-          <h2 className="text-xl font-bold text-navy-800">
+          <h2 className="font-display text-xl font-bold text-slate-900">
             AI Visibility Progress — Executive Scorecard
           </h2>
           <p className="mt-1 text-xs text-slate-500">
@@ -270,27 +304,31 @@ export function InteractiveReportView({
         </div>
 
         <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-            <p className="text-xs font-medium text-slate-500">Visibility Score</p>
-            <p className="mt-1 text-3xl font-bold text-navy-800">
+          <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+              Visibility Score
+            </p>
+            <p className="mt-1 font-display text-3xl font-extrabold text-slate-900">
               {payload.aiVisibility.visibilityScorePct}%
             </p>
             <div className="mt-2 flex items-center gap-1 text-xs">
               {payload.aiVisibility.visibilityScorePct > 30 ? (
-                <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+                <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
                   <CheckCircle2 className="h-3.5 w-3.5" /> Above 30% benchmark
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 font-medium text-amber-700">
-                  <AlertTriangle className="h-3.5 w-3.5" /> Benchmark target: &gt;30%
+                <span className="inline-flex items-center gap-1 font-semibold text-amber-700">
+                  <AlertTriangle className="h-3.5 w-3.5" /> Target: &gt;30%
                 </span>
               )}
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-            <p className="text-xs font-medium text-slate-500">Brand Sentiment (0–100)</p>
-            <p className="mt-1 text-3xl font-bold text-navy-800">
+          <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+              Brand Sentiment (0–100)
+            </p>
+            <p className="mt-1 font-display text-3xl font-extrabold text-slate-900">
               {payload.aiVisibility.brandSentimentScore !== null
                 ? payload.aiVisibility.brandSentimentScore
                 : '—'}
@@ -298,17 +336,21 @@ export function InteractiveReportView({
             <p className="mt-2 text-xs text-slate-500">50 = factual neutral; &gt;50 = positive</p>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-            <p className="text-xs font-medium text-slate-500">Brand Mentions</p>
-            <p className="mt-1 text-3xl font-bold text-navy-800">
+          <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+              Brand Mentions
+            </p>
+            <p className="mt-1 font-display text-3xl font-extrabold text-slate-900">
               {payload.aiVisibility.brandMentions}
             </p>
-            <p className="mt-2 text-xs text-slate-500">Total mentions across 4 AI engines</p>
+            <p className="mt-2 text-xs text-slate-500">Total across 4 AI engines</p>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-            <p className="text-xs font-medium text-slate-500">Pages Cited</p>
-            <p className="mt-1 text-3xl font-bold text-navy-800">
+          <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+              Pages Cited
+            </p>
+            <p className="mt-1 font-display text-3xl font-extrabold text-slate-900">
               {payload.aiVisibility.pagesCited}
             </p>
             <p className="mt-2 text-xs text-slate-500">Unique source URLs cited</p>
@@ -321,33 +363,41 @@ export function InteractiveReportView({
       </section>
 
       {/* Slide 5: Share of Voice & Top 10 Cited Domains */}
-      <section className="print-break rounded-2xl border border-slate-200 bg-white p-6 shadow-sm md:p-8">
+      <section className="print-break rounded-3xl border border-slate-200/80 bg-white p-6 shadow-card md:p-8">
         <div className="border-b border-slate-100 pb-4">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Slide 5 — Step 4A Deliverable
+          <p className="font-display text-xs font-bold uppercase tracking-wider text-slate-400">
+            Slide 05 • Step 4A Deliverable
           </p>
-          <h2 className="text-xl font-bold text-navy-800">
+          <h2 className="font-display text-xl font-bold text-slate-900">
             AI Visibility Progress — Share of Voice &amp; Top 10 Cited Domains
           </h2>
         </div>
 
         <div className="mt-5 grid gap-6 lg:grid-cols-2">
           <div>
-            <h3 className="mb-2 text-sm font-bold text-navy-800">Competitive Share of Voice (100%)</h3>
+            <h3 className="mb-2 font-display text-sm font-bold text-slate-900">
+              Competitive Share of Voice (100%)
+            </h3>
             <ShareOfVoiceDonut entries={payload.aiVisibility.shareOfVoice} />
-            <div className="mt-3 overflow-hidden rounded-xl border border-slate-200">
+            <div className="mt-3 overflow-hidden rounded-2xl border border-slate-200/80">
               <table className="min-w-full divide-y divide-slate-200 text-xs">
-                <thead className="bg-navy-800 text-white">
+                <thead className="bg-slate-900 text-white">
                   <tr>
-                    <th className="px-3 py-2 text-left font-semibold">Property / Competitor</th>
-                    <th className="px-3 py-2 text-right font-semibold">SOV %</th>
+                    <th className="px-3 py-2.5 text-left font-display font-bold uppercase">
+                      Property / Competitor
+                    </th>
+                    <th className="px-3 py-2.5 text-right font-display font-bold uppercase">
+                      SOV %
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {payload.aiVisibility.shareOfVoice.map((c) => (
-                    <tr key={c.hotelName} className={c.isClient ? 'bg-sky-50 font-bold' : ''}>
+                    <tr key={c.hotelName} className={c.isClient ? 'bg-brand-50 font-bold' : ''}>
                       <td className="px-3 py-2 text-slate-800">{c.hotelName}</td>
-                      <td className="px-3 py-2 text-right text-navy-800">{c.sovPct.toFixed(1)}%</td>
+                      <td className="px-3 py-2 text-right text-slate-900">
+                        {c.sovPct.toFixed(1)}%
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -356,22 +406,30 @@ export function InteractiveReportView({
           </div>
 
           <div>
-            <h3 className="mb-2 text-sm font-bold text-navy-800">Top 10 Cited Domains</h3>
-            <div className="overflow-hidden rounded-xl border border-slate-200">
+            <h3 className="mb-2 font-display text-sm font-bold text-slate-900">
+              Top 10 Cited Domains
+            </h3>
+            <div className="overflow-hidden rounded-2xl border border-slate-200/80">
               <table className="min-w-full divide-y divide-slate-200 text-sm">
-                <thead className="bg-navy-700 text-white">
+                <thead className="bg-slate-900 text-white">
                   <tr>
-                    <th className="px-4 py-2.5 text-left font-semibold">Rank</th>
-                    <th className="px-4 py-2.5 text-left font-semibold">Cited Domain</th>
-                    <th className="px-4 py-2.5 text-right font-semibold">Citations</th>
+                    <th className="px-4 py-2.5 text-left font-display text-xs font-bold uppercase">
+                      Rank
+                    </th>
+                    <th className="px-4 py-2.5 text-left font-display text-xs font-bold uppercase">
+                      Cited Domain
+                    </th>
+                    <th className="px-4 py-2.5 text-right font-display text-xs font-bold uppercase">
+                      Citations
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {payload.aiVisibility.top10CitedDomains.slice(0, 10).map((d, idx) => (
-                    <tr key={d.domain} className={idx % 2 === 1 ? 'bg-slate-50' : ''}>
+                    <tr key={d.domain} className={idx % 2 === 1 ? 'bg-slate-50/70' : ''}>
                       <td className="px-4 py-2 text-slate-400">#{idx + 1}</td>
                       <td className="px-4 py-2 font-medium text-slate-800">{d.domain}</td>
-                      <td className="px-4 py-2 text-right font-semibold text-navy-800">
+                      <td className="px-4 py-2 text-right font-semibold text-slate-900">
                         {d.citations}
                       </td>
                     </tr>
@@ -384,12 +442,12 @@ export function InteractiveReportView({
       </section>
 
       {/* Slide 6: Topic-Level AI Visibility */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm md:p-8">
+      <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-card md:p-8">
         <div className="border-b border-slate-100 pb-4">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Slide 6 — Step 4B Deliverable
+          <p className="font-display text-xs font-bold uppercase tracking-wider text-slate-400">
+            Slide 06 • Step 4B Deliverable
           </p>
-          <h2 className="text-xl font-bold text-navy-800">
+          <h2 className="font-display text-xl font-bold text-slate-900">
             AI Visibility Progress — Topic Visibility Breakdown
           </h2>
           <p className="mt-1 text-xs text-slate-500">
@@ -399,17 +457,21 @@ export function InteractiveReportView({
 
         <div className="mt-5 grid gap-6 lg:grid-cols-2">
           <TopicVisibilityBarChart topics={payload.aiVisibility.topicScores} />
-          <div className="overflow-hidden rounded-xl border border-slate-200">
+          <div className="overflow-hidden rounded-2xl border border-slate-200/80">
             <table className="min-w-full divide-y divide-slate-200 text-sm">
-              <thead className="bg-navy-800 text-white">
+              <thead className="bg-slate-900 text-white">
                 <tr>
-                  <th className="px-4 py-2.5 text-left font-semibold">Guest Search Topic</th>
-                  <th className="px-4 py-2.5 text-right font-semibold">Visibility</th>
+                  <th className="px-4 py-2.5 text-left font-display text-xs font-bold uppercase">
+                    Guest Search Topic
+                  </th>
+                  <th className="px-4 py-2.5 text-right font-display text-xs font-bold uppercase">
+                    Visibility
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {payload.aiVisibility.topicScores.map((t, idx) => (
-                  <tr key={t.topic} className={idx % 2 === 1 ? 'bg-slate-50' : ''}>
+                  <tr key={t.topic} className={idx % 2 === 1 ? 'bg-slate-50/70' : ''}>
                     <td className="px-4 py-2.5 font-medium text-slate-800">{t.topic}</td>
                     <td
                       className={`px-4 py-2.5 text-right font-bold ${

@@ -11,11 +11,19 @@ export interface CleanPositionRecord {
   status: 'New' | 'Improved' | 'Steady' | 'Declined';
 }
 
+export interface KeywordRankBuckets {
+  top3: number;
+  pos4_10: number;
+  pos11_20: number;
+  pos21_40: number;
+}
+
 export interface Slide2KeywordSummary {
   propertyName: string;
   totalTrackedKeywords: number;
   improvedKeywordsCount: number;
   top10KeywordsCount: number;
+  rankBuckets: KeywordRankBuckets;
   topKeywords: Array<{
     keyword: string;
     ranking: number;
@@ -85,6 +93,13 @@ export function transformPositions(
   ).length;
   const top10KeywordsCount = records.filter((r) => r.ranking <= 10).length;
 
+  const rankBuckets: KeywordRankBuckets = {
+    top3: records.filter((r) => r.ranking >= 1 && r.ranking <= 3).length,
+    pos4_10: records.filter((r) => r.ranking >= 4 && r.ranking <= 10).length,
+    pos11_20: records.filter((r) => r.ranking >= 11 && r.ranking <= 20).length,
+    pos21_40: records.filter((r) => r.ranking >= 21 && r.ranking <= 40).length,
+  };
+
   // Slide 2 contract: Top 8–11 gained keywords (default 10)
   const gainedPool = records.filter(
     (r) => (r.positionGain !== null && r.positionGain > 0) || r.status === 'New'
@@ -105,6 +120,7 @@ export function transformPositions(
       totalTrackedKeywords: records.length,
       improvedKeywordsCount,
       top10KeywordsCount,
+      rankBuckets,
       topKeywords,
     },
   };

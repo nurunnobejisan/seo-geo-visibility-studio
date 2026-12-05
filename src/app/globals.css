@@ -4,8 +4,22 @@
 
 @layer base {
   body {
-    @apply bg-slate-50 text-slate-900 antialiased;
+    @apply bg-[#f8fafc] text-slate-800 antialiased selection:bg-brand selection:text-slate-900;
   }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-jakarta), 'Plus Jakarta Sans', sans-serif;
+    letter-spacing: -0.025em;
+  }
+}
+
+.glass-nav {
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 @media print {
