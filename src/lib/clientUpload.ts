@@ -98,14 +98,46 @@ function areFingerprintsDuplicate(a: number[], b: number[]): boolean {
 }
 
 /**
- * Crops excess solid-white borders from rendered PDF dashboard screenshots so they
- * fill Slide 4 cleanly inside their frame.
+ * Detects page corner background color (pure white OR subtle light-gray dashboard canvas)
+ * so white/gray margins and gutters trim/split accurately without clipping card content.
+ */
+function samplePageBackground(data: Uint8ClampedArray, width: number, height: number): [number, number, number] {
+  const idx = (Math.min(2, height - 1) * width + Math.min(2, width - 1)) * 4;
+  const r = data[idx];
+  const g = data[idx + 1];
+  const b = data[idx + 2];
+  // Only treat bright neutral corners as page background
+  if (r > 225 && g > 225 && b > 225) {
+    return [r, g, b];
+  }
+  return [255, 255, 255];
+}
+
+function isPixelContent(
+  r: number,
+  g: number,
+  b: number,
+  a: number,
+  bg: [number, number, number]
+): boolean {
+  if (a <= 10) return false;
+  const nearWhite = r >= 244 && g >= 244 && b >= 244;
+  if (nearWhite) return false;
+  const diffBg =
+    Math.abs(r - bg[0]) + Math.abs(g - bg[1]) + Math.abs(b - bg[2]);
+  return diffBg > 24;
+}
+
+/**
+ * Crops excess solid-white or uniform light-gray borders from rendered PDF dashboard screenshots
+ * so they fill Slides 4, 5, and 6 cleanly inside their frames.
  */
 function trimCanvasWhitespace(source: HTMLCanvasElement): HTMLCanvasElement {
   const ctx = source.getContext('2d');
   if (!ctx) return source;
   const { width, height } = source;
   const data = ctx.getImageData(0, 0, width, height).data;
+  const bg = samplePageBackground(data, width, height);
 
   let top = height;
   let bottom = 0;
@@ -116,11 +148,7 @@ function trimCanvasWhitespace(source: HTMLCanvasElement): HTMLCanvasElement {
   for (let y = 0; y < height; y += 2) {
     for (let x = 0; x < width; x += 2) {
       const idx = (y * width + x) * 4;
-      const r = data[idx];
-      const g = data[idx + 1];
-      const b = data[idx + 2];
-      const a = data[idx + 3];
-      if (a > 10 && (r < 246 || g < 246 || b < 246)) {
+      if (isPixelContent(data[idx], data[idx + 1], data[idx + 2], data[idx + 3], bg)) {
         if (y < top) top = y;
         if (y > bottom) bottom = y;
         if (x < left) left = x;
@@ -131,7 +159,7 @@ function trimCanvasWhitespace(source: HTMLCanvasElement): HTMLCanvasElement {
 
   if (bottom <= top || right <= left) return source;
 
-  const pad = 12;
+  const pad = 14;
   const cropX = Math.max(0, left - pad);
   const cropY = Math.max(0, top - pad);
   const cropW = Math.min(width - cropX, right - left + pad * 2);
@@ -150,7 +178,7 @@ function trimCanvasWhitespace(source: HTMLCanvasElement): HTMLCanvasElement {
   return out;
 }
 
-function scaleCanvasForDeck(canvas: HTMLCanvasElement, maxWidth = 1500): HTMLCanvasElement {
+function scaleCanvasForDeck(canvas: HTMLCanvasElement, maxWidth = 1650): HTMLCanvasElement {
   if (canvas.width <= maxWidth) return canvas;
   const scale = maxWidth / canvas.width;
   const out = document.createElement('canvas');
@@ -165,30 +193,40 @@ function scaleCanvasForDeck(canvas: HTMLCanvasElement, maxWidth = 1500): HTMLCan
 }
 
 /**
- * Splits a tall portrait dashboard PDF canvas along clean horizontal white gutters
+ * Encodes dashboard screenshot cleanly: prefers lossless PNG for crisp small text/icons
+ * while keeping per-slide payload compact under Vercel's 4.5 MB request cap.
+ */
+function encodeCanvasSharp(canvas: HTMLCanvasElement): string {
+  const pngUrl = canvas.toDataURL('image/png');
+  if (pngUrl.length <= 1_150_000) {
+    return pngUrl;
+  }
+  return canvas.toDataURL('image/jpeg', 0.94);
+}
+
+/**
+ * Splits a tall portrait dashboard PDF canvas along clean horizontal background gutters
  * so multi-section Semrush PDF pages become crisp horizontal Slide 4 / 5 / 6 crops.
  */
 function splitTallCanvasAtWhitespace(source: HTMLCanvasElement): HTMLCanvasElement[] {
   if (source.height <= source.width * 1.15) {
-    return [scaleCanvasForDeck(source, 1500)];
+    return [scaleCanvasForDeck(source, 1650)];
   }
   const ctx = source.getContext('2d');
-  if (!ctx) return [scaleCanvasForDeck(source, 1500)];
+  if (!ctx) return [scaleCanvasForDeck(source, 1650)];
 
   const { width, height } = source;
   const data = ctx.getImageData(0, 0, width, height).data;
+  const bg = samplePageBackground(data, width, height);
 
-  // Measure non-white pixel density per horizontal scanline (step=2 for speed)
+  // Measure content pixel density per horizontal scanline
   const isRowBlank = (y: number): boolean => {
     let darkCount = 0;
     let totalSamples = 0;
     for (let x = 0; x < width; x += 4) {
       totalSamples++;
       const idx = (y * width + x) * 4;
-      if (
-        data[idx + 3] > 10 &&
-        (data[idx] < 245 || data[idx + 1] < 245 || data[idx + 2] < 245)
-      ) {
+      if (isPixelContent(data[idx], data[idx + 1], data[idx + 2], data[idx + 3], bg)) {
         darkCount++;
       }
     }
@@ -212,27 +250,27 @@ function splitTallCanvasAtWhitespace(source: HTMLCanvasElement): HTMLCanvasEleme
   }
 
   if (gutters.length === 0) {
-    return [scaleCanvasForDeck(source, 1500)];
+    return [scaleCanvasForDeck(source, 1650)];
   }
 
   const splitYs: number[] = [0];
   for (const g of gutters) {
     const mid = Math.round((g.start + g.end) / 2);
-    if (mid - splitYs[splitYs.length - 1] >= 180 && height - mid >= 160) {
+    if (mid - splitYs[splitYs.length - 1] >= 200 && height - mid >= 180) {
       splitYs.push(mid);
     }
   }
   splitYs.push(height);
 
   if (splitYs.length <= 2) {
-    return [scaleCanvasForDeck(source, 1500)];
+    return [scaleCanvasForDeck(source, 1650)];
   }
 
   const crops: HTMLCanvasElement[] = [];
   for (let i = 0; i < splitYs.length - 1 && crops.length < 3; i++) {
     const y0 = splitYs[i];
     const h0 = splitYs[i + 1] - y0;
-    if (h0 < 160) continue;
+    if (h0 < 180) continue;
     const band = document.createElement('canvas');
     band.width = width;
     band.height = h0;
@@ -241,10 +279,10 @@ function splitTallCanvasAtWhitespace(source: HTMLCanvasElement): HTMLCanvasEleme
     bCtx.fillStyle = '#ffffff';
     bCtx.fillRect(0, 0, width, h0);
     bCtx.drawImage(source, 0, y0, width, h0, 0, 0, width, h0);
-    crops.push(scaleCanvasForDeck(trimCanvasWhitespace(band), 1500));
+    crops.push(scaleCanvasForDeck(trimCanvasWhitespace(band), 1650));
   }
 
-  return crops.length > 0 ? crops : [scaleCanvasForDeck(source, 1500)];
+  return crops.length > 0 ? crops : [scaleCanvasForDeck(source, 1650)];
 }
 
 /**
@@ -281,7 +319,7 @@ export async function extractPdfInBrowser(
     let trimmedCanvas: HTMLCanvasElement | null = null;
     if (typeof document !== 'undefined') {
       try {
-        const viewport = page.getViewport({ scale: 1.75 });
+        const viewport = page.getViewport({ scale: 2.25 });
         const canvas = document.createElement('canvas');
         canvas.width = Math.round(viewport.width);
         canvas.height = Math.round(viewport.height);
@@ -345,7 +383,7 @@ export async function extractPdfInBrowser(
             bands.length > 1
               ? `${file.name} (Page ${pageNum} • Part ${bandIdx + 1})`
               : `${file.name} (Page ${pageNum})`,
-          dataUrl: band.toDataURL('image/jpeg', 0.88),
+          dataUrl: encodeCanvasSharp(band),
           width: band.width,
           height: band.height,
           suggestedSlide: hint,
@@ -368,7 +406,7 @@ export async function extractPdfInBrowser(
  */
 export async function imageFileToSlideImage(
   file: File,
-  maxWidth = 1500
+  maxWidth = 1650
 ): Promise<ExtractedSlideImage | null> {
   if (!isImageFileClient(file) || typeof document === 'undefined') return null;
 
@@ -395,7 +433,7 @@ export async function imageFileToSlideImage(
       const trimmed = trimCanvasWhitespace(canvas);
       resolve({
         label: file.name,
-        dataUrl: trimmed.toDataURL('image/jpeg', 0.86),
+        dataUrl: encodeCanvasSharp(trimmed),
         width: trimmed.width,
         height: trimmed.height,
       });

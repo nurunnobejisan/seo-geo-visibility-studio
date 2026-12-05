@@ -607,13 +607,13 @@ export default function StudioPage() {
       setAiExtractedText(collectedTexts.join('\n\n---\n\n'));
       setWarnings(Array.from(new Set(collectedWarnings)));
       setSuccessMsg(
-        `Generated "${finalResult.outputFilename}" from ${nextFiles.length} file(s) (Visibility: ${finalResult.summary.visibilityScorePct}%).`
+        `Extracted crisp visuals & Slides 4–6 data from ${nextFiles.length} file(s) (Visibility: ${finalResult.summary.visibilityScorePct}%).`
       );
       addLog({
         step: 'Step 03 • AI Visibility',
-        filename: finalResult.outputFilename,
+        filename: 'Slides 4–6 Visuals Ready',
         timestamp: new Date().toLocaleTimeString(),
-        detail: `${nextFiles.length} file(s) merged • Visibility ${finalResult.summary.visibilityScorePct}% • ${finalResult.summary.brandMentions} mentions`,
+        detail: `${nextFiles.length} file(s) processed • Visibility ${finalResult.summary.visibilityScorePct}% • ${finalResult.summary.brandMentions} mentions`,
       });
     } catch (err) {
       if (!appendMode) {
@@ -964,10 +964,10 @@ export default function StudioPage() {
                 <StudioDropzoneCard
                   stepNumber="03"
                   label="AI Visibility (GEO)"
-                  subtitle="Upload Excel, PDF, or 2+ screenshots (auto-compressed & merged)"
-                  accept=".xlsx,.xls,.csv,.pdf,image/*"
+                  subtitle="Upload PDF or screenshots for crisp Slides 4, 5 & 6"
+                  accept=".pdf,image/*"
                   multiple
-                  acceptLabel=".xlsx .pdf .png img"
+                  acceptLabel=".pdf .png .jpg"
                   badgeClassName="bg-purple-50 text-purple-600 border border-purple-100"
                   icon={<Globe className="h-7 w-7" />}
                   required={false}
@@ -976,14 +976,9 @@ export default function StudioPage() {
                   loading={aiLoading}
                   progressPct={aiProgressPct}
                   statusText={aiStatusText}
-                  completedFilename={aiResult?.outputFilename}
+                  completedFilename={aiResult ? 'Slides 4–6 Visuals Ready' : undefined}
                   onSelectFiles={(files) => processStep3Files(files, aiFiles.length > 0)}
                   onClear={clearStep3Media}
-                  onDownloadOutput={
-                    aiResult
-                      ? () => downloadBase64Xlsx(aiResult.fileBase64, aiResult.outputFilename)
-                      : undefined
-                  }
                 />
               </div>
             </div>
@@ -1176,17 +1171,6 @@ export default function StudioPage() {
                         className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100"
                       >
                         <Download className="h-3 w-3" /> Ref Domains .xlsx
-                      </button>
-                    )}
-                    {aiResult && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          downloadBase64Xlsx(aiResult.fileBase64, aiResult.outputFilename)
-                        }
-                        className="inline-flex items-center gap-1 rounded-full border border-purple-200 bg-purple-50 px-3 py-1 text-xs font-semibold text-purple-700 hover:bg-purple-100"
-                      >
-                        <Download className="h-3 w-3" /> AI Metrics .xlsx
                       </button>
                     )}
                   </div>

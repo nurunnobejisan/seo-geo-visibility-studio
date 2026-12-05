@@ -183,7 +183,7 @@ export function AiMediaInspector({
             <input
               ref={addInputRef}
               type="file"
-              accept=".xlsx,.xls,.csv,.pdf,image/*"
+              accept=".pdf,image/*"
               multiple
               className="hidden"
               onChange={(e) => {
@@ -384,7 +384,7 @@ export function AiMediaInspector({
 
             <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
               <span className="text-[11px] text-slate-400">
-                Updates Excel workbook + Slides 4–6
+                Updates Slide 4–6 preview &amp; .pptx
               </span>
               <button
                 type="button"
@@ -399,7 +399,7 @@ export function AiMediaInspector({
                 ) : (
                   <RefreshCw className="h-3.5 w-3.5" />
                 )}
-                {savedToast ? 'Slides 4–6 Updated!' : 'Apply & Rebuild .xlsx'}
+                {savedToast ? 'Slides 4–6 Updated!' : 'Apply to Slides 4–6'}
               </button>
             </div>
           </div>
