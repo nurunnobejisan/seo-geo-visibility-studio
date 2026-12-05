@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
-import { buildDemoReportPayload, PROPERTY_PRESETS } from '@/tasks/final-report/sampleData';
+import { buildDemoReportPayload } from '@/tasks/final-report/sampleData';
 import { ReportPageClient } from '@/components/report/ReportPageClient';
 
 export default function ReportPage({
@@ -30,22 +30,6 @@ export default function ReportPage({
                 Executive SEO/GEO Report
               </span>
             </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {PROPERTY_PRESETS.slice(0, 4).map((p) => (
-              <Link
-                key={p.slug}
-                href={`/report/${p.slug}`}
-                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-                  params.slug === p.slug
-                    ? 'bg-slate-900 text-brand'
-                    : 'border border-slate-200 bg-white text-slate-600 hover:border-brand hover:bg-brand-50'
-                }`}
-              >
-                {p.market}
-              </Link>
-            ))}
           </div>
         </div>
       </header>

@@ -6,7 +6,6 @@ import {
   Presentation,
   ShieldCheck,
 } from 'lucide-react';
-import { PROPERTY_PRESETS } from '@/tasks/final-report/sampleData';
 
 export default function HomePage() {
   return (
@@ -28,21 +27,13 @@ export default function HomePage() {
             </div>
           </Link>
 
-          <div className="flex items-center gap-3">
-            <Link
-              href="/report/demo"
-              className="hidden rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:border-brand hover:bg-brand-50 sm:inline-flex"
-            >
-              Demo Report
-            </Link>
-            <Link
-              href="/studio"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 font-display text-xs font-bold text-brand transition hover:bg-slate-800"
-            >
-              Open Studio
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
+          <Link
+            href="/studio"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 font-display text-xs font-bold text-brand transition hover:bg-slate-800"
+          >
+            Open Studio
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
         </div>
       </header>
 
@@ -50,15 +41,15 @@ export default function HomePage() {
         {/* Hero Card */}
         <section className="rounded-3xl border border-slate-800 bg-slate-900 p-8 text-white shadow-card md:p-12">
           <span className="inline-flex items-center rounded-full border border-brand/40 bg-brand/10 px-3 py-1 font-display text-[11px] font-bold uppercase tracking-wider text-brand">
-            4-Step Hospitality SEO &amp; AI Visibility Engine
+            4-Step SEO &amp; AI Visibility Engine
           </span>
           <h1 className="mt-4 max-w-3xl font-display text-3xl font-extrabold tracking-tight md:text-5xl">
             Turn raw Semrush &amp; AI exports into executive 6-slide reports.
           </h1>
           <p className="mt-4 max-w-2xl text-sm leading-relaxed text-slate-300 md:text-base">
             Clean Semrush Organic Positions and Referring Domains (with live brand-safety crawl
-            verification), process 4-platform AI Visibility metrics, and export standardized Excel
-            workbooks + 6-slide PowerPoint &amp; web decks in one studio.
+            verification), process 4-platform AI Visibility exports (Excel, PDF, or screenshots),
+            and export standardized Excel workbooks + 6-slide PowerPoint decks in one studio.
           </p>
 
           <div className="mt-8 flex flex-wrap gap-3">
@@ -68,12 +59,6 @@ export default function HomePage() {
             >
               Launch 4-Step Operator Studio
               <ArrowRight className="h-4 w-4" />
-            </Link>
-            <Link
-              href="/report/demo"
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-6 py-3.5 font-display text-sm font-semibold text-white transition hover:border-brand hover:text-brand"
-            >
-              View Interactive 6-Slide Report
             </Link>
           </div>
         </section>
@@ -123,7 +108,7 @@ export default function HomePage() {
               AI Visibility (GEO)
             </h2>
             <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
-              Computes Visibility (&gt;30%), Sentiment (50 baseline), 100% normalized SOV, Top 10
+              Supports Excel, PDF, and screenshots to compute Visibility, Sentiment, 100% SOV,
               Cited Domains, and Topic scores.
             </p>
           </div>
@@ -142,32 +127,6 @@ export default function HomePage() {
               Generates <code>Final SEO-GEO Analysis Report.pptx</code> and an interactive client
               scorecard with PDF print view.
             </p>
-          </div>
-        </section>
-
-        {/* Reference Property Presets */}
-        <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-card md:p-8">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-            <h2 className="font-display text-base font-bold text-slate-900">
-              Reference Hospitality Property Presets
-            </h2>
-            <span className="text-xs font-medium text-slate-400">Click to preview report</span>
-          </div>
-          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {PROPERTY_PRESETS.map((p) => (
-              <Link
-                key={p.slug}
-                href={`/report/${p.slug}`}
-                className="group rounded-2xl border border-slate-200/80 p-4 transition-all hover:-translate-y-0.5 hover:border-brand hover:bg-brand-50/50 hover:shadow-sm"
-              >
-                <p className="font-display text-[11px] font-bold uppercase tracking-wider text-brand-dark">
-                  {p.brandGroup} • {p.market}
-                </p>
-                <p className="mt-1 font-display text-sm font-bold text-slate-900 group-hover:text-slate-950">
-                  {p.propertyName}
-                </p>
-              </Link>
-            ))}
           </div>
         </section>
       </main>
