@@ -40,6 +40,14 @@ export interface RefDomainsTransformOutput {
   slide3Summary: Slide3BacklinkSummary;
 }
 
+export type LastSeenFallbackMode = 'when-empty' | 'pad-to-3' | 'off';
+
+export interface TransformRefDomainsOptions {
+  startBacklinks?: number | null;
+  startRefDomains?: number | null;
+  lastSeenFallback?: LastSeenFallbackMode;
+}
+
 function isYear2025(dateStr: string | null): boolean {
   if (!dateStr) return false;
   return dateStr.startsWith(`${LOST_TARGET_YEAR}-`) || dateStr.includes(`${LOST_TARGET_YEAR}`);
@@ -49,13 +57,18 @@ export function transformRefDomains(
   propertyName: string,
   rawRows: RawRefDomainRow[],
   crawlMap: Map<string, DomainCrawlResult>,
-  baseline?: { startBacklinks?: number | null; startRefDomains?: number | null }
+  baseline?: TransformRefDomainsOptions
 ): RefDomainsTransformOutput {
   let excludedLowAscoreCount = 0;
   let excludedBadOrDeadCount = 0;
 
   const activeAndNewDomains: CleanRefDomainRecord[] = [];
   const lostDomains2025: CleanRefDomainRecord[] = [];
+  const lastSeenFallbackPool: Array<{
+    record: CleanRefDomainRecord;
+    isDead: boolean;
+    is2025: boolean;
+  }> = [];
 
   for (const row of rawRows) {
     // Rule 1: Exclude Domain ascore <= 6 (strictly require > 6)
@@ -94,7 +107,31 @@ export function transformRefDomains(
 
     // Rule 3: Active/New domains MUST pass live website crawl validation
     const crawl = crawlMap.get(row.domain);
-    if (!crawl || !crawl.isValidWebsite) {
+    const isDeadOrUnreachable = !crawl || !crawl.isValidWebsite;
+
+    if (row.lastSeen) {
+      const isParkedOrUnsafe =
+        crawl?.rejectionReason?.toLowerCase().includes('parked') ||
+        crawl?.rejectionReason?.toLowerCase().includes('unsafe');
+      if (!isParkedOrUnsafe) {
+        lastSeenFallbackPool.push({
+          record: {
+            domain: row.domain,
+            ascore: row.ascore,
+            backlinks: row.backlinks,
+            firstSeen: row.firstSeen ?? '',
+            lastSeen: row.lastSeen,
+            status: 'Lost (2025)',
+            httpStatus: null,
+            pageTitle: '',
+          },
+          isDead: isDeadOrUnreachable,
+          is2025: isYear2025(row.lastSeen),
+        });
+      }
+    }
+
+    if (isDeadOrUnreachable) {
       excludedBadOrDeadCount++;
       continue;
     }
@@ -123,6 +160,35 @@ export function transformRefDomains(
 
   activeAndNewDomains.sort(sorter);
   lostDomains2025.sort(sorter);
+
+  // Fallback option: push up to 3 domains from "Last seen" when no explicit Lost URLs are found (or when padding to 3)
+  const fallbackMode: LastSeenFallbackMode = baseline?.lastSeenFallback ?? 'when-empty';
+  const shouldApplyFallback =
+    (fallbackMode === 'when-empty' && lostDomains2025.length === 0) ||
+    (fallbackMode === 'pad-to-3' && lostDomains2025.length < 3);
+
+  if (shouldApplyFallback && lastSeenFallbackPool.length > 0) {
+    const existingLost = new Set(lostDomains2025.map((d) => d.domain));
+    const sortedCandidates = [...lastSeenFallbackPool]
+      .filter((c) => !existingLost.has(c.record.domain))
+      .sort((a, b) => {
+        // 1. Prefer 2025 Last Seen dates first
+        if (a.is2025 !== b.is2025) return a.is2025 ? -1 : 1;
+        // 2. Prefer unreachable/dead domains first
+        if (a.isDead !== b.isDead) return a.isDead ? -1 : 1;
+        // 3. Earliest Last Seen date (most stale = most likely lost)
+        const dateCmp = a.record.lastSeen.localeCompare(b.record.lastSeen);
+        if (dateCmp !== 0) return dateCmp;
+        // 4. Higher Authority Score
+        return b.record.ascore - a.record.ascore;
+      });
+
+    const needed = Math.max(0, 3 - lostDomains2025.length);
+    for (const candidate of sortedCandidates.slice(0, needed)) {
+      lostDomains2025.push(candidate.record);
+    }
+    lostDomains2025.sort(sorter);
+  }
 
   const highAuthorityCount20to100 = activeAndNewDomains.filter(
     (d) => d.ascore >= HIGH_AUTHORITY_MIN && d.ascore <= HIGH_AUTHORITY_MAX

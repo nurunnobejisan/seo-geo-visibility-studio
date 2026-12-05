@@ -205,4 +205,66 @@ describe('Step 2: Semrush Referring Domains Pipeline', () => {
       'Slide 3 Summary',
     ]);
   });
+
+  it('pushes top 3 Last seen domains into Lost Referring Domains when no explicit Lost URLs exist', async () => {
+    const buffer = buildXlsxBuffer([
+      ['Domain', 'Domain ascore', 'Backlinks', 'First seen', 'Last seen'],
+      ['stale-one.org', 48, 3, '2024-02-01', '2025-02-10'],
+      ['stale-two.com', 52, 2, '2024-05-01', '2025-03-14'],
+      ['stale-three.net', 35, 1, '2024-06-01', '2025-04-20'],
+      ['fresh-active.com', 80, 12, '2024-01-01', '2026-03-01'],
+      ['lowscore.biz', 4, 1, '2024-01-01', '2025-01-01'],
+    ]);
+
+    const res = await runSemrushRefDomainsTask({
+      propertyName: 'Hilton Garden Inn Bloomington',
+      fileBuffer: buffer,
+      originalFilename: 'backlinks_refdomains.xlsx',
+      validator: async (domain) => ({
+        domain,
+        isValidWebsite: true,
+        httpStatus: 200,
+        pageTitle: domain,
+        rejectionReason: null,
+      }),
+    });
+
+    expect(res.summary.topLostReferringDomains2025).toHaveLength(3);
+    expect(res.summary.topLostReferringDomains2025).toEqual([
+      'stale-two.com',
+      'stale-one.org',
+      'stale-three.net',
+    ]);
+    expect(res.warnings.some((w) => w.includes('Last seen'))).toBe(true);
+  });
+
+  it('pads Lost Referring Domains to 3 from Last seen when pad-to-3 mode is selected', async () => {
+    const buffer = buildXlsxBuffer([
+      ['Domain', 'Domain ascore', 'Backlinks', 'First seen', 'Last seen', 'Status'],
+      ['explicit-lost.com', 70, 5, '2024-01-01', '2025-06-01', 'Lost'],
+      ['stale-2025-a.org', 45, 2, '2024-02-01', '2025-02-15', 'Active'],
+      ['stale-2025-b.org', 40, 2, '2024-03-01', '2025-04-15', 'Active'],
+      ['fresh-2026.com', 85, 8, '2024-01-01', '2026-02-01', 'Active'],
+    ]);
+
+    const res = await runSemrushRefDomainsTask({
+      propertyName: 'Hilton Garden Inn Bloomington',
+      fileBuffer: buffer,
+      originalFilename: 'backlinks_refdomains.xlsx',
+      baseline: { lastSeenFallback: 'pad-to-3' },
+      validator: async (domain) => ({
+        domain,
+        isValidWebsite: true,
+        httpStatus: 200,
+        pageTitle: domain,
+        rejectionReason: null,
+      }),
+    });
+
+    expect(res.summary.topLostReferringDomains2025).toEqual([
+      'explicit-lost.com',
+      'stale-2025-a.org',
+      'stale-2025-b.org',
+    ]);
+  });
 });

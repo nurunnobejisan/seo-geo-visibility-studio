@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { runSemrushRefDomainsTask } from '@/tasks/semrush-refdomains';
+import { LastSeenFallbackMode } from '@/tasks/semrush-refdomains/transformer';
 
 export const runtime = 'nodejs';
 
@@ -11,6 +12,12 @@ function parseOptionalInt(val: FormDataEntryValue | null): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+function parseFallbackMode(val: FormDataEntryValue | null): LastSeenFallbackMode {
+  const s = String(val ?? '').trim();
+  if (s === 'pad-to-3' || s === 'off' || s === 'when-empty') return s;
+  return 'when-empty';
+}
+
 export async function POST(req: NextRequest) {
   try {
     const formData = await req.formData();
@@ -18,6 +25,7 @@ export async function POST(req: NextRequest) {
     const file = formData.get('file');
     const startBacklinks = parseOptionalInt(formData.get('startBacklinks'));
     const startRefDomains = parseOptionalInt(formData.get('startRefDomains'));
+    const lastSeenFallback = parseFallbackMode(formData.get('lastSeenFallback'));
 
     if (!propertyName) {
       return NextResponse.json(
@@ -35,7 +43,7 @@ export async function POST(req: NextRequest) {
       propertyName,
       fileBuffer: Buffer.from(arrayBuffer),
       originalFilename: file.name,
-      baseline: { startBacklinks, startRefDomains },
+      baseline: { startBacklinks, startRefDomains, lastSeenFallback },
     });
 
     return NextResponse.json({

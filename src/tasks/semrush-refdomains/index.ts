@@ -1,14 +1,22 @@
 import { crawlDomainsBatch, DomainValidatorFn } from './crawler';
 import { buildRefDomainsFilename } from './filename';
 import { parseSemrushRefDomains } from './parser';
-import { RefDomainsTransformOutput, transformRefDomains } from './transformer';
+import {
+  LastSeenFallbackMode,
+  RefDomainsTransformOutput,
+  transformRefDomains,
+} from './transformer';
 import { writeRefDomainsWorkbook } from './writer';
 
 export interface RunRefDomainsTaskOptions {
   propertyName: string;
   fileBuffer: Buffer;
   originalFilename: string;
-  baseline?: { startBacklinks?: number | null; startRefDomains?: number | null };
+  baseline?: {
+    startBacklinks?: number | null;
+    startRefDomains?: number | null;
+    lastSeenFallback?: LastSeenFallbackMode;
+  };
   validator?: DomainValidatorFn;
   onProgress?: (completed: number, total: number, domain: string) => void;
 }
@@ -46,6 +54,15 @@ export async function runSemrushRefDomainsTask(
     crawlMap,
     options.baseline
   );
+
+  const hasExplicitLost = rows.some(
+    (r) => r.status.toLowerCase().includes('lost') || Boolean(r.lostDate)
+  );
+  if (!hasExplicitLost && transformed.lostDomains2025.length > 0) {
+    warnings.push(
+      `No explicit "Lost" rows found; populated ${transformed.lostDomains2025.length} Lost Referring Domains from the "Last seen" column.`
+    );
+  }
 
   const xlsxBuffer = await writeRefDomainsWorkbook(transformed);
 

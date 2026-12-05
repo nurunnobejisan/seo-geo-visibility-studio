@@ -23,7 +23,10 @@ import {
 } from 'lucide-react';
 import { PROPERTY_PRESETS, buildDemoReportPayload } from '@/tasks/final-report/sampleData';
 import type { Slide2KeywordSummary } from '@/tasks/semrush-positions/transformer';
-import type { Slide3BacklinkSummary } from '@/tasks/semrush-refdomains/transformer';
+import type {
+  LastSeenFallbackMode,
+  Slide3BacklinkSummary,
+} from '@/tasks/semrush-refdomains/transformer';
 import type { AiVisibilitySummary } from '@/tasks/ai-visibility/transformer';
 import type { FinalSeoGeoPayload } from '@/tasks/final-report/deckBuilder';
 import { StudioDropzoneCard } from '@/components/tasks/StudioDropzoneCard';
@@ -122,6 +125,7 @@ export default function StudioPage() {
   const [refLoading, setRefLoading] = useState(false);
   const [startBacklinks, setStartBacklinks] = useState('');
   const [startRefDomains, setStartRefDomains] = useState('');
+  const [lastSeenFallback, setLastSeenFallback] = useState<LastSeenFallbackMode>('when-empty');
   const [refResult, setRefResult] = useState<{
     outputFilename: string;
     fileBase64: string;
@@ -258,6 +262,7 @@ export default function StudioPage() {
       fd.append('file', file);
       if (startBacklinks.trim()) fd.append('startBacklinks', startBacklinks.trim());
       if (startRefDomains.trim()) fd.append('startRefDomains', startRefDomains.trim());
+      fd.append('lastSeenFallback', lastSeenFallback);
       const res = await fetch('/api/tasks/semrush-refdomains', { method: 'POST', body: fd });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to process Referring Domains.');
@@ -727,13 +732,13 @@ export default function StudioPage() {
                 Optionally provide Project Start Backlinks and Referring Domains before uploading Step
                 02 to auto-calculate Slide 3 gains. Missing baselines remain blank — never fabricated.
               </p>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-3">
                 <input
                   type="number"
                   min={0}
                   value={startBacklinks}
                   onChange={(e) => setStartBacklinks(e.target.value)}
-                  placeholder="Project Start Backlinks (optional, e.g. 412)"
+                  placeholder="Start Backlinks (optional, e.g. 412)"
                   className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
                 />
                 <input
@@ -741,9 +746,19 @@ export default function StudioPage() {
                   min={0}
                   value={startRefDomains}
                   onChange={(e) => setStartRefDomains(e.target.value)}
-                  placeholder="Project Start Referring Domains (optional, e.g. 78)"
+                  placeholder="Start Ref Domains (optional, e.g. 78)"
                   className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
                 />
+                <select
+                  value={lastSeenFallback}
+                  onChange={(e) => setLastSeenFallback(e.target.value as LastSeenFallbackMode)}
+                  title="Lost Referring Domains Last Seen fallback option"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-medium text-slate-800 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                >
+                  <option value="when-empty">Lost (Need 3): Use Last seen if none found</option>
+                  <option value="pad-to-3">Lost (Need 3): Always pad to 3 from Last seen</option>
+                  <option value="off">Lost: Explicit Lost status only</option>
+                </select>
               </div>
               {refLoading && (
                 <div className="mt-3 flex items-center gap-2 rounded-xl border border-brand/30 bg-brand-50 px-3.5 py-2 text-xs font-medium text-slate-800">
