@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import ExcelJS from 'exceljs';
 import * as XLSX from 'xlsx';
 import { runSemrushPositionsTask } from '@/tasks/semrush-positions';
 import { normalizeShareOfVoice } from '@/tasks/ai-visibility/transformer';
@@ -14,12 +15,12 @@ function buildSheetBuffer(rows: unknown[][]): Buffer {
 }
 
 describe('Steps 1, 3, and 4 Pipeline Integration', () => {
-  it('Step 1: cleans Organic Positions and selects top gained keywords', async () => {
+  it('Step 1: cleans Organic Positions with exact 6 columns and selects top gained keywords', async () => {
     const buf = buildSheetBuffer([
-      ['Keyword', 'Position', 'Previous position', 'Search Volume', 'Traffic', 'URL'],
-      ['hotel bloomington in', 2, 12, 1600, 210, 'https://hilton.com/bloomington'],
-      ['bloomington hotels', 5, 11, 2400, 180, 'https://hilton.com/bloomington'],
-      ['pet friendly hotel bloomington', 4, 4, 480, 40, 'https://hilton.com/bloomington'],
+      ['Keyword', 'Position', 'Previous position', 'Search Volume', 'Keyword Difficulty', 'CPC', 'Traffic', 'URL'],
+      ['hotel bloomington in', 2, 12, 1600, 42, '$2.15', 210, 'https://hilton.com/bloomington'],
+      ['bloomington hotels', 5, 11, 2400, 55, '3.40', 180, 'https://hilton.com/bloomington'],
+      ['pet friendly hotel bloomington', 4, 4, 480, 28, '1.25', 40, 'https://hilton.com/bloomington'],
     ]);
 
     const res = await runSemrushPositionsTask({
@@ -33,6 +34,28 @@ describe('Steps 1, 3, and 4 Pipeline Integration', () => {
     expect(res.summary.improvedKeywordsCount).toBe(2);
     expect(res.summary.topKeywords[0].keyword).toBe('hotel bloomington in');
     expect(res.summary.topKeywords[0].positionGain).toBe(10);
+
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(res.xlsxBuffer as unknown as ArrayBuffer);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['Organic Positions']);
+    const headerRow = wb.worksheets[0].getRow(1).values as unknown[];
+    expect(headerRow.slice(1)).toEqual([
+      'Keyword',
+      'Position',
+      'Search Volume',
+      'Keyword Difficulty',
+      'CPC',
+      'URL',
+    ]);
+    const firstDataRow = wb.worksheets[0].getRow(2).values as unknown[];
+    expect(firstDataRow.slice(1)).toEqual([
+      'hotel bloomington in',
+      2,
+      1600,
+      42,
+      2.15,
+      'https://hilton.com/bloomington',
+    ]);
   });
 
   it('Step 3: normalizes Share of Voice strictly to 100.0%', () => {

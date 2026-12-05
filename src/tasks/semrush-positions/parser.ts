@@ -10,7 +10,8 @@ export interface RawPositionRow {
   ranking: number;
   previousRanking: number | null;
   volume: number | null;
-  traffic: number | null;
+  keywordDifficulty: number | null;
+  cpc: number | null;
   url: string;
   positionType: string;
 }
@@ -19,6 +20,15 @@ export interface PositionsParseResult {
   rows: RawPositionRow[];
   warnings: string[];
   detectedColumns: Record<string, string>;
+}
+
+function parseCleanCurrency(val: unknown): number | null {
+  if (val === null || val === undefined || val === '') return null;
+  if (typeof val === 'number') return Number.isFinite(val) ? val : null;
+  const cleaned = String(val).replace(/[$,%\s]/g, '');
+  if (!cleaned) return null;
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : null;
 }
 
 export function parseSemrushPositions(buffer: Buffer, filename: string): PositionsParseResult {
@@ -45,8 +55,11 @@ export function parseSemrushPositions(buffer: Buffer, filename: string): Positio
   if (!('searchVolume' in cols)) {
     warnings.push('Column "Search Volume" was not found; volume fields will remain blank.');
   }
-  if (!('previousPosition' in cols)) {
-    warnings.push('Column "Previous position" was not found; ranking gain cannot be computed.');
+  if (!('keywordDifficulty' in cols)) {
+    warnings.push('Column "Keyword Difficulty" was not found; difficulty fields will remain blank.');
+  }
+  if (!('cpc' in cols)) {
+    warnings.push('Column "CPC" was not found; CPC fields will remain blank.');
   }
 
   const rows: RawPositionRow[] = [];
@@ -62,7 +75,9 @@ export function parseSemrushPositions(buffer: Buffer, filename: string): Positio
       previousRanking:
         'previousPosition' in cols ? parseCleanNumber(line[cols.previousPosition]) : null,
       volume: 'searchVolume' in cols ? parseCleanNumber(line[cols.searchVolume]) : null,
-      traffic: 'traffic' in cols ? parseCleanNumber(line[cols.traffic]) : null,
+      keywordDifficulty:
+        'keywordDifficulty' in cols ? parseCleanNumber(line[cols.keywordDifficulty]) : null,
+      cpc: 'cpc' in cols ? parseCleanCurrency(line[cols.cpc]) : null,
       url: 'url' in cols ? String(line[cols.url] ?? '').trim() : '',
       positionType:
         'positionType' in cols ? String(line[cols.positionType] ?? '').trim() : '',

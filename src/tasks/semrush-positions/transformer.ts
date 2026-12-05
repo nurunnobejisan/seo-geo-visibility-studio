@@ -2,13 +2,14 @@ import { RawPositionRow } from './parser';
 
 export interface CleanPositionRecord {
   keyword: string;
-  ranking: number;
+  position: number;
+  volume: number | null;
+  keywordDifficulty: number | null;
+  cpc: number | null;
+  url: string;
   previousRanking: number | null;
   positionGain: number | null;
-  volume: number | null;
-  traffic: number | null;
-  url: string;
-  status: 'New' | 'Improved' | 'Steady' | 'Declined';
+  isNew: boolean;
 }
 
 export interface KeywordRankBuckets {
@@ -61,54 +62,53 @@ export function transformPositions(
         ? row.previousRanking - row.ranking
         : null;
 
-    let status: CleanPositionRecord['status'] = 'Steady';
-    if (isNew) status = 'New';
-    else if (positionGain !== null && positionGain > 0) status = 'Improved';
-    else if (positionGain !== null && positionGain < 0) status = 'Declined';
-
     return {
       keyword: row.keyword,
-      ranking: row.ranking,
+      position: row.ranking,
+      volume: row.volume,
+      keywordDifficulty: row.keywordDifficulty,
+      cpc: row.cpc,
+      url: row.url,
       previousRanking: row.previousRanking && row.previousRanking > 0 ? row.previousRanking : null,
       positionGain,
-      volume: row.volume,
-      traffic: row.traffic,
-      url: row.url,
-      status,
+      isNew,
     };
   });
 
-  // Sort for Slide 2: highest positive gain first, then search volume DESC, then ranking ASC
-  records.sort((a, b) => {
-    const gainA = a.positionGain ?? -9999;
-    const gainB = b.positionGain ?? -9999;
-    if (gainB !== gainA) return gainB - gainA;
-    const volDiff = (b.volume ?? 0) - (a.volume ?? 0);
-    if (volDiff !== 0) return volDiff;
-    return a.ranking - b.ranking;
-  });
+  // Sort sheet cleanly: Position ASC, Search Volume DESC, Keyword ASC
+  records.sort(
+    (a, b) =>
+      a.position - b.position ||
+      (b.volume ?? 0) - (a.volume ?? 0) ||
+      a.keyword.localeCompare(b.keyword)
+  );
 
   const improvedKeywordsCount = records.filter(
-    (r) => r.status === 'Improved' || r.status === 'New'
+    (r) => (r.positionGain !== null && r.positionGain > 0) || r.isNew
   ).length;
-  const top10KeywordsCount = records.filter((r) => r.ranking <= 10).length;
+  const top10KeywordsCount = records.filter((r) => r.position <= 10).length;
 
   const rankBuckets: KeywordRankBuckets = {
-    top3: records.filter((r) => r.ranking >= 1 && r.ranking <= 3).length,
-    pos4_10: records.filter((r) => r.ranking >= 4 && r.ranking <= 10).length,
-    pos11_20: records.filter((r) => r.ranking >= 11 && r.ranking <= 20).length,
-    pos21_40: records.filter((r) => r.ranking >= 21 && r.ranking <= 40).length,
+    top3: records.filter((r) => r.position >= 1 && r.position <= 3).length,
+    pos4_10: records.filter((r) => r.position >= 4 && r.position <= 10).length,
+    pos11_20: records.filter((r) => r.position >= 11 && r.position <= 20).length,
+    pos21_40: records.filter((r) => r.position >= 21 && r.position <= 40).length,
   };
 
-  // Slide 2 contract: Top 8–11 gained keywords (default 10)
-  const gainedPool = records.filter(
-    (r) => (r.positionGain !== null && r.positionGain > 0) || r.status === 'New'
-  );
-  const selectedPool = gainedPool.length >= 8 ? gainedPool : records;
+  // Slide 2 contract: Top 8–11 gained keywords (or top-volume rankings if no previous positions)
+  const gainedPool = [...records]
+    .filter((r) => (r.positionGain !== null && r.positionGain > 0) || r.isNew)
+    .sort((a, b) => {
+      const gainDiff = (b.positionGain ?? 0) - (a.positionGain ?? 0);
+      if (gainDiff !== 0) return gainDiff;
+      return (b.volume ?? 0) - (a.volume ?? 0) || a.position - b.position;
+    });
+
+  const selectedPool = gainedPool.length >= 8 ? gainedPool : gainedPool.length > 0 ? gainedPool : records;
 
   const topKeywords = selectedPool.slice(0, 10).map((r) => ({
     keyword: r.keyword,
-    ranking: r.ranking,
+    ranking: r.position,
     volume: r.volume,
     positionGain: r.positionGain,
   }));
