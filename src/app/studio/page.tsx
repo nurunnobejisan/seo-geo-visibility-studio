@@ -329,19 +329,33 @@ export default function StudioPage() {
     }
     if (incomingFiles.length === 0) return;
 
+    // Dedupe by filename + size to prevent accidental duplicate uploads/screenshots.
+    const existingKeys = new Set((appendMode ? aiFiles : []).map((f) => `${f.name.toLowerCase()}::${f.size}`));
+    const dedupedIncoming: File[] = [];
+    for (const f of incomingFiles) {
+      const key = `${f.name.toLowerCase()}::${f.size}`;
+      if (existingKeys.has(key)) continue;
+      existingKeys.add(key);
+      dedupedIncoming.push(f);
+    }
+    if (dedupedIncoming.length === 0) {
+      setError('This file was already uploaded. Skipped duplicate screenshot/PDF.');
+      return;
+    }
+
     if (!appendMode) {
       aiPreviewItems.forEach((p) => {
         if (p.previewUrl) URL.revokeObjectURL(p.previewUrl);
       });
     }
 
-    const newPreviews: UploadedAiPreviewItem[] = incomingFiles.map((f) => ({
+    const newPreviews: UploadedAiPreviewItem[] = dedupedIncoming.map((f) => ({
       name: f.name,
       type: f.type || 'application/octet-stream',
       previewUrl: isImageFileClient(f) ? URL.createObjectURL(f) : undefined,
     }));
 
-    const nextFiles = appendMode ? [...aiFiles, ...incomingFiles] : incomingFiles;
+    const nextFiles = appendMode ? [...aiFiles, ...dedupedIncoming] : dedupedIncoming;
     const nextPreviews = appendMode ? [...aiPreviewItems, ...newPreviews] : newPreviews;
 
     setAiFiles(nextFiles);

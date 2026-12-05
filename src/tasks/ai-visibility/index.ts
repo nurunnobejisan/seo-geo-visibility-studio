@@ -91,7 +91,21 @@ export async function runAiVisibilityMultiInputTask(
   const mediaFilesForVision: MediaInputFile[] = [];
   const textPreviews: string[] = [];
 
+  // Deduplicate identical uploads (same filename + size) to avoid double-counting
+  // when a PDF/image is accidentally uploaded twice.
+  const seenFiles = new Set<string>();
+  const files: MediaInputFile[] = [];
   for (const file of options.files) {
+    const key = `${file.filename.toLowerCase()}::${file.buffer.length}`;
+    if (seenFiles.has(key)) {
+      warnings.push(`Skipped duplicate file "${file.filename}" (same name and size already uploaded).`);
+      continue;
+    }
+    seenFiles.add(key);
+    files.push(file);
+  }
+
+  for (const file of files) {
     if (isSpreadsheetFile(file.filename, file.mimeType)) {
       const parsed = parseAiVisibilityWorkbook(file.buffer, file.filename, propertyName);
       const summary = transformAiVisibility(propertyName, parsed);
