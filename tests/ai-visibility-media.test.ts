@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest';
+import ExcelJS from 'exceljs';
+import { parseAiVisibilityText } from '@/tasks/ai-visibility/textParser';
+import { mergeAiVisibilitySummaries } from '@/tasks/ai-visibility/mediaExtractor';
+import {
+  rebuildAiVisibilityWorkbookFromSummary,
+  runAiVisibilityMultiInputTask,
+} from '@/tasks/ai-visibility';
+
+describe('Step 3: PDF & Screenshot OCR AI Visibility Ingestion', () => {
+  it('parses KPIs, Share of Voice, Cited Domains, and Topics from PDF/OCR text without fabricating missing fields', () => {
+    const sampleText = `
+      AI Visibility Progress Report
+      Visibility Score: 41.5%
+      Brand Sentiment: 64 / 100
+      Brand Mentions: 132
+      Pages Cited: 29
+
+      Share of Voice
+      Hilton Garden Inn Bloomington 34%
+      Courtyard Bloomington 41%
+      Hampton Inn Bloomington 25%
+
+      Top Cited Domains
+      tripadvisor.com 38
+      hilton.com 27
+      reddit.com 14
+
+      Topic Visibility
+      Business Travel & Proximity 48%
+      Complimentary Breakfast & Amenities 35%
+    `;
+
+    const { partial } = parseAiVisibilityText(sampleText, 'Hilton Garden Inn Bloomington');
+
+    expect(partial.visibilityScorePct).toBe(41.5);
+    expect(partial.brandSentimentScore).toBe(64);
+    expect(partial.brandMentions).toBe(132);
+    expect(partial.pagesCited).toBe(29);
+    expect(partial.top10CitedDomains?.map((d) => d.domain)).toEqual([
+      'tripadvisor.com',
+      'hilton.com',
+      'reddit.com',
+    ]);
+    expect(partial.shareOfVoice?.length).toBe(3);
+    const sovTotal = (partial.shareOfVoice ?? []).reduce((a, b) => a + b.sovPct, 0);
+    expect(Math.round(sovTotal * 10) / 10).toBe(100);
+    expect(partial.topicScores?.length).toBe(2);
+  });
+
+  it('keeps missing metrics null/zero instead of fabricating them', () => {
+    const { partial, warnings } = parseAiVisibilityText(
+      'Visibility Score: 33%',
+      'Hilton Garden Inn Novi'
+    );
+
+    expect(partial.visibilityScorePct).toBe(33);
+    expect(partial.brandSentimentScore).toBeNull();
+    expect(partial.brandMentions).toBe(0);
+    expect(warnings.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('merges multiple screenshots and generates a valid AI Visibility Excel workbook', async () => {
+    const pngStub = Buffer.from('89504e470d0a1a0a', 'hex');
+
+    const res = await runAiVisibilityMultiInputTask({
+      propertyName: 'Hilton Garden Inn Bloomington',
+      files: [
+        {
+          buffer: pngStub,
+          filename: 'kpis-screenshot.png',
+          mimeType: 'image/png',
+          ocrText: 'Visibility Score: 44%\nBrand Sentiment: 62\nBrand Mentions: 118\nPages Cited: 24',
+        },
+        {
+          buffer: pngStub,
+          filename: 'topics-screenshot.jpg',
+          mimeType: 'image/jpeg',
+          ocrText:
+            'Top Cited Domains\ntripadvisor.com 22\nexpedia.com 15\nTopic Visibility\nExtended Stay Suites 52%',
+        },
+      ],
+    });
+
+    expect(res.outputFilename).toBe('Hilton Garden Inn Bloomington - AI Visibility Metrics.xlsx');
+    expect(res.summary.visibilityScorePct).toBe(44);
+    expect(res.summary.brandSentimentScore).toBe(62);
+    expect(res.summary.brandMentions).toBe(118);
+    expect(res.summary.pagesCited).toBe(24);
+    expect(res.summary.top10CitedDomains[0]).toEqual({ domain: 'tripadvisor.com', citations: 22 });
+
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(res.xlsxBuffer as unknown as ArrayBuffer);
+    expect(wb.worksheets.map((w) => w.name)).toContain('AI KPIs (Slide 4)');
+  });
+
+  it('rebuilds workbook cleanly from verified inspector edits', async () => {
+    const merged = mergeAiVisibilitySummaries('Hilton Garden Inn Bloomington', [
+      { visibilityScorePct: 39, brandSentimentScore: 58, brandMentions: 95, pagesCited: 19 },
+    ]);
+    const rebuilt = await rebuildAiVisibilityWorkbookFromSummary(merged);
+    expect(rebuilt.summary.visibilityScorePct).toBe(39);
+    expect(rebuilt.xlsxBuffer.byteLength).toBeGreaterThan(2000);
+  });
+});

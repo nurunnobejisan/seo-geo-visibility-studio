@@ -22,13 +22,18 @@ export function StudioDropzoneCard({
   label,
   subtitle,
   acceptLabel,
+  accept = '.xlsx,.xls,.csv',
+  multiple = false,
   badgeClassName,
   icon,
   required,
   file,
+  fileCount = 0,
   loading,
+  statusText,
   completedFilename,
   onSelectFile,
+  onSelectFiles,
   onClear,
   onDownloadOutput,
 }: {
@@ -36,13 +41,18 @@ export function StudioDropzoneCard({
   label: string;
   subtitle: string;
   acceptLabel: string;
+  accept?: string;
+  multiple?: boolean;
   badgeClassName: string;
   icon: React.ReactNode;
   required?: boolean;
   file: File | null;
+  fileCount?: number;
   loading?: boolean;
+  statusText?: string | null;
   completedFilename?: string | null;
-  onSelectFile: (file: File) => void;
+  onSelectFile?: (file: File) => void;
+  onSelectFiles?: (files: File[]) => void;
   onClear: () => void;
   onDownloadOutput?: () => void;
 }) {
@@ -50,6 +60,16 @@ export function StudioDropzoneCard({
   const [isDragging, setIsDragging] = useState(false);
 
   const isReady = Boolean(completedFilename);
+
+  function dispatchFiles(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0) return;
+    const arr = Array.from(fileList);
+    if (onSelectFiles) {
+      onSelectFiles(arr);
+    } else if (onSelectFile) {
+      onSelectFile(arr[0]);
+    }
+  }
 
   return (
     <div
@@ -64,8 +84,7 @@ export function StudioDropzoneCard({
       onDrop={(e) => {
         e.preventDefault();
         setIsDragging(false);
-        const dropped = e.dataTransfer.files?.[0];
-        if (dropped) onSelectFile(dropped);
+        dispatchFiles(e.dataTransfer.files);
       }}
       onClick={() => !loading && inputRef.current?.click()}
       className={`group relative flex min-h-[245px] cursor-pointer flex-col justify-between rounded-2xl border-2 p-6 transition-all duration-300 ${
@@ -113,27 +132,31 @@ export function StudioDropzoneCard({
         <h3 className="font-display mb-1 text-base font-bold text-slate-900">{label}</h3>
 
         {loading ? (
-          <p className="text-xs font-medium text-slate-600">Processing &amp; validating...</p>
-        ) : file && isReady ? (
+          <p className="text-xs font-medium text-slate-600">
+            {statusText || 'Processing & validating...'}
+          </p>
+        ) : (file || fileCount > 0) && isReady ? (
           <div className="mt-1 max-w-full rounded-lg border border-brand/30 bg-white px-3 py-1.5 shadow-sm">
             <p
               className="max-w-[190px] truncate text-xs font-semibold text-slate-800"
-              title={completedFilename ?? file.name}
+              title={completedFilename ?? file?.name ?? ''}
             >
-              {completedFilename ?? file.name}
+              {completedFilename ?? file?.name}
             </p>
             <p className="mt-0.5 text-[11px] font-medium text-brand-dark">
-              {formatFileSize(file.size)} • Ready
+              {fileCount > 1
+                ? `${fileCount} files merged • Ready`
+                : `${formatFileSize(file?.size ?? 0)} • Ready`}
             </p>
           </div>
         ) : (
-          <p className="max-w-[210px] text-xs leading-relaxed text-slate-500">{subtitle}</p>
+          <p className="max-w-[215px] text-xs leading-relaxed text-slate-500">{subtitle}</p>
         )}
       </div>
 
       {/* Footer Actions */}
       <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs">
-        <span className="rounded border border-slate-200/60 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-400">
+        <span className="rounded border border-slate-200/60 bg-slate-50 px-2 py-0.5 font-mono text-[10px] font-medium text-slate-400">
           {acceptLabel}
         </span>
 
@@ -171,13 +194,11 @@ export function StudioDropzoneCard({
       <input
         ref={inputRef}
         type="file"
-        accept=".xlsx,.xls,.csv"
+        accept={accept}
+        multiple={multiple}
         className="hidden"
         disabled={loading}
-        onChange={(e) => {
-          const picked = e.target.files?.[0];
-          if (picked) onSelectFile(picked);
-        }}
+        onChange={(e) => dispatchFiles(e.target.files)}
       />
     </div>
   );

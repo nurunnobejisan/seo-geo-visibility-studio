@@ -15,7 +15,6 @@ import {
   FileSpreadsheet,
   Globe,
   Loader2,
-  Presentation,
   RotateCcw,
   ShieldCheck,
   Sparkles,
@@ -28,6 +27,10 @@ import type { Slide3BacklinkSummary } from '@/tasks/semrush-refdomains/transform
 import type { AiVisibilitySummary } from '@/tasks/ai-visibility/transformer';
 import type { FinalSeoGeoPayload } from '@/tasks/final-report/deckBuilder';
 import { StudioDropzoneCard } from '@/components/tasks/StudioDropzoneCard';
+import {
+  AiMediaInspector,
+  type UploadedAiPreviewItem,
+} from '@/components/tasks/AiMediaInspector';
 import { KeywordRankDistributionBar } from '@/components/charts/ReportVisualizations';
 import { InteractiveReportView } from '@/components/report/InteractiveReportView';
 
@@ -65,6 +68,42 @@ function downloadCsvTemplate(filename: string, csvContent: string) {
   URL.revokeObjectURL(url);
 }
 
+function isImageUpload(file: File): boolean {
+  return (
+    file.type.startsWith('image/') ||
+    /\.(png|jpe?g|webp|gif|bmp|tiff?|avif|svg)$/i.test(file.name)
+  );
+}
+
+async function runBrowserOcrOnImages(
+  files: File[],
+  onStatus: (msg: string) => void
+): Promise<string[]> {
+  const hasImages = files.some(isImageUpload);
+  if (!hasImages) return files.map(() => '');
+
+  const { createWorker } = await import('tesseract.js');
+  const worker = await createWorker('eng');
+  const texts: string[] = [];
+
+  try {
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      if (!isImageUpload(f)) {
+        texts.push('');
+        continue;
+      }
+      onStatus(`Reading screenshot ${i + 1}/${files.length} via OCR...`);
+      const result = await worker.recognize(f);
+      texts.push(result.data.text || '');
+    }
+  } finally {
+    await worker.terminate();
+  }
+
+  return texts;
+}
+
 export default function StudioPage() {
   const [selectedPresetSlug, setSelectedPresetSlug] = useState<string>(PROPERTY_PRESETS[0].slug);
   const [customProperty, setCustomProperty] = useState<string>('');
@@ -89,9 +128,12 @@ export default function StudioPage() {
     summary: Slide3BacklinkSummary;
   } | null>(null);
 
-  // Step 3 state
-  const [aiFile, setAiFile] = useState<File | null>(null);
+  // Step 3 state (supports .xlsx, .csv, .pdf, and any screenshot/image)
+  const [aiFiles, setAiFiles] = useState<File[]>([]);
+  const [aiPreviewItems, setAiPreviewItems] = useState<UploadedAiPreviewItem[]>([]);
   const [aiLoading, setAiLoading] = useState(false);
+  const [aiStatusText, setAiStatusText] = useState<string | null>(null);
+  const [aiExtractedText, setAiExtractedText] = useState<string>('');
   const [aiResult, setAiResult] = useState<{
     outputFilename: string;
     fileBase64: string;
@@ -144,6 +186,17 @@ export default function StudioPage() {
     setLogs((prev) => [entry, ...prev].slice(0, 12));
   }
 
+  function clearStep3Media() {
+    aiPreviewItems.forEach((p) => {
+      if (p.previewUrl) URL.revokeObjectURL(p.previewUrl);
+    });
+    setAiFiles([]);
+    setAiPreviewItems([]);
+    setAiResult(null);
+    setAiExtractedText('');
+    setAiStatusText(null);
+  }
+
   function handleResetAll() {
     setPosFile(null);
     setPosResult(null);
@@ -151,8 +204,7 @@ export default function StudioPage() {
     setRefResult(null);
     setStartBacklinks('');
     setStartRefDomains('');
-    setAiFile(null);
-    setAiResult(null);
+    clearStep3Media();
     setError(null);
     setSuccessMsg(null);
     setWarnings([]);
@@ -228,24 +280,48 @@ export default function StudioPage() {
     }
   }
 
-  async function runStep3AiVisibility(file: File) {
+  async function runStep3AiVisibility(files: File[]) {
     if (!activePropertyName.trim()) {
-      setError('Please select a property in the sidebar before uploading an AI Visibility file.');
+      setError('Please select a property in the sidebar before uploading AI Visibility files.');
       return;
     }
-    setAiFile(file);
+    if (files.length === 0) return;
+
+    aiPreviewItems.forEach((p) => {
+      if (p.previewUrl) URL.revokeObjectURL(p.previewUrl);
+    });
+
+    const previews: UploadedAiPreviewItem[] = files.map((f) => ({
+      name: f.name,
+      type: f.type || 'application/octet-stream',
+      previewUrl: isImageUpload(f) ? URL.createObjectURL(f) : undefined,
+    }));
+
+    setAiFiles(files);
+    setAiPreviewItems(previews);
     setAiLoading(true);
+    setAiStatusText('Preparing AI Visibility upload...');
     setError(null);
     setSuccessMsg(null);
+
     try {
+      const ocrTexts = await runBrowserOcrOnImages(files, (msg) => setAiStatusText(msg));
+      setAiStatusText('Extracting Slide 4–6 metrics & building Excel...');
+
       const fd = new FormData();
       fd.append('propertyName', activePropertyName);
-      fd.append('file', file);
+      files.forEach((f, idx) => {
+        fd.append('files', f);
+        fd.append('ocrText', ocrTexts[idx] ?? '');
+      });
+
       const res = await fetch('/api/tasks/ai-visibility', { method: 'POST', body: fd });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to process AI Visibility file.');
+      if (!res.ok) throw new Error(data.error || 'Failed to process AI Visibility upload.');
+
       setAiResult(data);
-      if (data.warnings?.length) setWarnings(data.warnings);
+      setAiExtractedText(data.extractedTextPreview ?? '');
+      setWarnings(data.warnings ?? []);
       setSuccessMsg(
         `Generated "${data.outputFilename}" (Visibility: ${data.summary.visibilityScorePct}%).`
       );
@@ -253,14 +329,30 @@ export default function StudioPage() {
         step: 'Step 03 • AI Visibility',
         filename: data.outputFilename,
         timestamp: new Date().toLocaleTimeString(),
-        detail: `Visibility ${data.summary.visibilityScorePct}% • ${data.summary.brandMentions} mentions`,
+        detail: `${files.length} file(s) • Visibility ${data.summary.visibilityScorePct}% • ${data.summary.brandMentions} mentions`,
       });
     } catch (err) {
-      setAiFile(null);
+      clearStep3Media();
       setError(err instanceof Error ? err.message : 'Step 3 upload failed.');
     } finally {
       setAiLoading(false);
+      setAiStatusText(null);
     }
+  }
+
+  async function handleRebuildAiMetrics(updatedSummary: AiVisibilitySummary) {
+    const res = await fetch('/api/tasks/ai-visibility', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ summary: updatedSummary }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || 'Failed to rebuild AI Visibility workbook.');
+      return;
+    }
+    setAiResult(data);
+    setSuccessMsg(`Updated "${data.outputFilename}" with your verified metrics.`);
   }
 
   async function handleExportDeck() {
@@ -501,8 +593,8 @@ export default function StudioPage() {
                   4-Step SEO &amp; GEO Source Pipeline
                 </h2>
                 <p className="mt-1 text-xs text-slate-500">
-                  Upload raw Semrush &amp; AI Visibility exports to generate styled Excel deliverables
-                  and the 6-slide executive deck.
+                  Upload raw Semrush spreadsheets, AI Visibility PDFs, or screenshots (.png / .jpg /
+                  any image) to generate Excel deliverables and the 6-slide executive deck.
                 </p>
               </div>
               <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-brand/30 bg-brand-50 px-3 py-1 text-xs font-semibold text-slate-800">
@@ -584,19 +676,20 @@ export default function StudioPage() {
               <StudioDropzoneCard
                 stepNumber="03"
                 label="AI Visibility (GEO)"
-                subtitle="20-query × 4-LLM visibility & SOV export"
-                acceptLabel=".xlsx / .csv"
+                subtitle="Upload Excel, PDF, or screenshots (multiple PNG/JPG supported)"
+                accept=".xlsx,.xls,.csv,.pdf,image/*"
+                multiple
+                acceptLabel=".xlsx .pdf .png img"
                 badgeClassName="bg-purple-50 text-purple-600 border border-purple-100"
                 icon={<Globe className="h-7 w-7" />}
                 required={false}
-                file={aiFile}
+                file={aiFiles[0] ?? null}
+                fileCount={aiFiles.length}
                 loading={aiLoading}
+                statusText={aiStatusText}
                 completedFilename={aiResult?.outputFilename}
-                onSelectFile={runStep3AiVisibility}
-                onClear={() => {
-                  setAiFile(null);
-                  setAiResult(null);
-                }}
+                onSelectFiles={runStep3AiVisibility}
+                onClear={clearStep3Media}
                 onDownloadOutput={
                   aiResult
                     ? () => downloadBase64Xlsx(aiResult.fileBase64, aiResult.outputFilename)
@@ -604,6 +697,16 @@ export default function StudioPage() {
                 }
               />
             </div>
+
+            {/* Side-by-Side PDF / Screenshot Inspector when Step 03 uses PDF or Images */}
+            {aiResult && aiPreviewItems.length > 0 && (
+              <AiMediaInspector
+                items={aiPreviewItems}
+                summary={aiResult.summary}
+                extractedTextPreview={aiExtractedText}
+                onSaveSummary={handleRebuildAiMetrics}
+              />
+            )}
 
             {/* Step 02 Baseline & Live Brand-Safety Strip */}
             <div className="mb-8 rounded-2xl border-2 border-slate-200/80 bg-slate-50/70 p-6 transition-all">
@@ -733,7 +836,7 @@ export default function StudioPage() {
               </div>
             </div>
 
-            {/* Generated Executive Overview (Matches seo-visibility-report overview aesthetic) */}
+            {/* Generated Executive Overview */}
             <div className="mt-8 space-y-6 rounded-2xl border border-slate-200 bg-slate-50/70 p-6">
               <div className="flex flex-col justify-between gap-3 border-b border-slate-200/80 pb-4 sm:flex-row sm:items-center">
                 <div>
@@ -782,7 +885,9 @@ export default function StudioPage() {
                     Top-10 Keywords
                   </div>
                   <div className="mt-1 font-display text-2xl font-extrabold text-emerald-600">
-                    {posResult ? posResult.summary.top10KeywordsCount : combinedPayload.topKeywords.filter((k) => k.ranking <= 10).length}
+                    {posResult
+                      ? posResult.summary.top10KeywordsCount
+                      : combinedPayload.topKeywords.filter((k) => k.ranking <= 10).length}
                   </div>
                   <div className="mt-0.5 text-[11px] text-slate-500">Slide 2 ranking highlights</div>
                 </div>
