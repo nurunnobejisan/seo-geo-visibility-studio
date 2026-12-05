@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   rebuildAiVisibilityWorkbookFromSummary,
+  runAiVisibilityFromExtractedText,
   runAiVisibilityMultiInputTask,
 } from '@/tasks/ai-visibility';
 import { AiVisibilitySummary } from '@/tasks/ai-visibility/transformer';
@@ -12,9 +13,30 @@ export async function POST(req: NextRequest) {
   try {
     const contentType = req.headers.get('content-type') || '';
 
-    // Mode A: Rebuild .xlsx from confirmed/edited summary in Screenshot/PDF Inspector
+    // Mode A: JSON (either verified summary rebuild OR client-extracted PDF/OCR text)
     if (contentType.includes('application/json')) {
-      const body = (await req.json()) as { summary?: AiVisibilitySummary };
+      const body = (await req.json()) as {
+        summary?: AiVisibilitySummary;
+        propertyName?: string;
+        extractedText?: string;
+        filename?: string;
+      };
+
+      if (typeof body.extractedText === 'string' && body.propertyName?.trim()) {
+        const result = await runAiVisibilityFromExtractedText({
+          propertyName: body.propertyName,
+          extractedText: body.extractedText,
+          filename: body.filename || 'document.pdf',
+        });
+        return NextResponse.json({
+          outputFilename: result.outputFilename,
+          summary: result.summary,
+          warnings: result.warnings,
+          extractedTextPreview: result.extractedTextPreview ?? '',
+          fileBase64: result.xlsxBuffer.toString('base64'),
+        });
+      }
+
       if (!body.summary?.propertyName?.trim()) {
         return NextResponse.json(
           { error: 'Please provide a valid property summary.' },

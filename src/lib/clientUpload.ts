@@ -35,6 +35,105 @@ export function isImageFileClient(file: File): boolean {
   );
 }
 
+export function isPdfFileClient(file: File): boolean {
+  return file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+}
+
+/**
+ * Extracts text (and OCR fallback + Page 1 preview thumbnail) from ANY size PDF
+ * directly in the browser using unpdf/PDF.js, so even 30+ MB PDFs never hit
+ * Vercel's 4.5 MB request body limit.
+ */
+export async function extractPdfInBrowser(
+  file: File,
+  onProgress: (msg: string, pct: number | null) => void
+): Promise<{ extractedText: string; pageOnePreviewUrl?: string }> {
+  onProgress(`Reading PDF (${(file.size / (1024 * 1024)).toFixed(1)} MB)...`, 8);
+  const arrayBuffer = await file.arrayBuffer();
+  const { getDocumentProxy } = await import('unpdf');
+  const pdf = await getDocumentProxy(new Uint8Array(arrayBuffer));
+
+  const totalPages = pdf.numPages || 1;
+  const textParts: string[] = [];
+  let pageOnePreviewUrl: string | undefined;
+
+  for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
+    onProgress(
+      `Extracting PDF text (page ${pageNum}/${totalPages})...`,
+      Math.round((pageNum / totalPages) * 60)
+    );
+    const page = await pdf.getPage(pageNum);
+    const content = await page.getTextContent();
+    const pageText = (content.items as Array<{ str?: string; hasEOL?: boolean }>)
+      .filter((item) => item.str != null)
+      .map((item) => (item.str ?? '') + (item.hasEOL ? '\n' : ' '))
+      .join('')
+      .trim();
+
+    if (pageText) {
+      textParts.push(pageText);
+    }
+
+    // Render Page 1 as a preview thumbnail for the Studio Inspector
+    if (pageNum === 1 && typeof document !== 'undefined') {
+      try {
+        const viewport = page.getViewport({ scale: 1.2 });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(viewport.width);
+        canvas.height = Math.round(viewport.height);
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          await page.render({ canvasContext: ctx, viewport } as never).promise;
+          pageOnePreviewUrl = canvas.toDataURL('image/jpeg', 0.8);
+        }
+      } catch {
+        // Ignore thumbnail render error
+      }
+    }
+  }
+
+  let combinedText = textParts.join('\n\n').trim();
+
+  // If the PDF is scanned / rasterized (very little selectable text), OCR pages in browser
+  if (combinedText.replace(/\s+/g, '').length < 60 && typeof document !== 'undefined') {
+    const pagesToOcr = Math.min(totalPages, 10);
+    const { createWorker } = await import('tesseract.js');
+    const worker = await createWorker('eng');
+    const ocrParts: string[] = [];
+
+    try {
+      for (let pageNum = 1; pageNum <= pagesToOcr; pageNum++) {
+        onProgress(
+          `Scanning PDF page ${pageNum}/${pagesToOcr} via OCR...`,
+          60 + Math.round((pageNum / pagesToOcr) * 35)
+        );
+        const page = await pdf.getPage(pageNum);
+        const viewport = page.getViewport({ scale: 1.6 });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(viewport.width);
+        canvas.height = Math.round(viewport.height);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) continue;
+
+        await page.render({ canvasContext: ctx, viewport } as never).promise;
+        if (pageNum === 1 && !pageOnePreviewUrl) {
+          pageOnePreviewUrl = canvas.toDataURL('image/jpeg', 0.8);
+        }
+        const ocrRes = await worker.recognize(canvas);
+        if (ocrRes.data.text?.trim()) {
+          ocrParts.push(ocrRes.data.text.trim());
+        }
+      }
+    } finally {
+      await worker.terminate();
+    }
+
+    combinedText = [combinedText, ...ocrParts].filter(Boolean).join('\n\n').trim();
+  }
+
+  return { extractedText: combinedText, pageOnePreviewUrl };
+}
+
 /**
  * Compresses large screenshots/images in the browser via HTML5 Canvas before upload
  * so multi-image uploads stay well below Vercel's 4.5 MB request limit.

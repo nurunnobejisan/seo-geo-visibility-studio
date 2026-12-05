@@ -37,7 +37,9 @@ import { KeywordRankDistributionBar } from '@/components/charts/ReportVisualizat
 import { InteractiveReportView } from '@/components/report/InteractiveReportView';
 import {
   compressImageForUpload,
+  extractPdfInBrowser,
   isImageFileClient,
+  isPdfFileClient,
   parseJsonResponseSafe,
   slimSpreadsheetIfLarge,
 } from '@/lib/clientUpload';
@@ -207,7 +209,7 @@ export default function StudioPage() {
 
   function clearStep3Media() {
     aiPreviewItems.forEach((p) => {
-      if (p.previewUrl) URL.revokeObjectURL(p.previewUrl);
+      if (p.previewUrl && p.previewUrl.startsWith('blob:')) URL.revokeObjectURL(p.previewUrl);
     });
     setAiFiles([]);
     setAiPreviewItems([]);
@@ -345,7 +347,7 @@ export default function StudioPage() {
 
     if (!appendMode) {
       aiPreviewItems.forEach((p) => {
-        if (p.previewUrl) URL.revokeObjectURL(p.previewUrl);
+        if (p.previewUrl && p.previewUrl.startsWith('blob:')) URL.revokeObjectURL(p.previewUrl);
       });
     }
 
@@ -371,17 +373,66 @@ export default function StudioPage() {
       const collectedWarnings: string[] = [];
       const collectedTexts: string[] = appendMode && aiExtractedText ? [aiExtractedText] : [];
       let latestResponse: AiApiResponse | null = null;
+      const updatedPreviews = [...nextPreviews];
+      const basePreviewOffset = appendMode ? aiPreviewItems.length : 0;
 
-      for (let i = 0; i < incomingFiles.length; i++) {
-        const rawFile = incomingFiles[i];
-        const stepTag = incomingFiles.length > 1 ? `(${i + 1}/${incomingFiles.length}) ` : '';
+      for (let i = 0; i < dedupedIncoming.length; i++) {
+        const rawFile = dedupedIncoming[i];
+        const stepTag = dedupedIncoming.length > 1 ? `(${i + 1}/${dedupedIncoming.length}) ` : '';
 
+        // Path A: PDF (any size, including 30+ MB) -> extract text + Page 1 preview in browser
+        if (isPdfFileClient(rawFile)) {
+          const { extractedText, pageOnePreviewUrl } = await extractPdfInBrowser(
+            rawFile,
+            (m, pct) => {
+              setAiStatusText(`${stepTag}${m}`);
+              if (pct !== null) {
+                setAiProgressPct(Math.round(((i + pct / 100) / dedupedIncoming.length) * 88));
+              }
+            }
+          );
+
+          if (pageOnePreviewUrl) {
+            updatedPreviews[basePreviewOffset + i] = {
+              ...updatedPreviews[basePreviewOffset + i],
+              previewUrl: pageOnePreviewUrl,
+            };
+            setAiPreviewItems([...updatedPreviews]);
+          }
+
+          setAiStatusText(`${stepTag}Parsing PDF metrics & generating Excel...`);
+          setAiProgressPct(Math.round(((i + 0.9) / dedupedIncoming.length) * 92));
+
+          const res = await fetch('/api/tasks/ai-visibility', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              propertyName: activePropertyName,
+              extractedText,
+              filename: rawFile.name,
+            }),
+          });
+          const data = await parseJsonResponseSafe<AiApiResponse>(
+            res,
+            `Failed to process PDF "${rawFile.name}".`
+          );
+
+          latestResponse = data;
+          collectedPartials.push(data.summary);
+          if (data.warnings?.length) collectedWarnings.push(...data.warnings);
+          if (data.extractedTextPreview?.trim()) {
+            collectedTexts.push(`[${rawFile.name}]\n${data.extractedTextPreview.trim()}`);
+          }
+          continue;
+        }
+
+        // Path B: Screenshot / Image -> OCR on full-res image, then compress before upload
         let ocrText = '';
         if (isImageFileClient(rawFile)) {
           ocrText = await runBrowserOcrSingleImage(rawFile, (m, pct) => {
             setAiStatusText(`${stepTag}${m}`);
             if (pct !== null) {
-              const overall = Math.round(((i + pct / 100) / incomingFiles.length) * 80);
+              const overall = Math.round(((i + pct / 100) / dedupedIncoming.length) * 80);
               setAiProgressPct(overall);
             }
           });
@@ -399,12 +450,12 @@ export default function StudioPage() {
           throw new Error(
             `"${rawFile.name}" is ${(uploadFile.size / (1024 * 1024)).toFixed(
               1
-            )} MB, which exceeds Vercel's 4.5 MB request limit. Please upload a smaller PDF or screenshots of the key pages.`
+            )} MB, which exceeds Vercel's 4.5 MB request limit.`
           );
         }
 
         setAiStatusText(`${stepTag}Extracting Slides 4–6 metrics...`);
-        setAiProgressPct(Math.round(((i + 0.85) / incomingFiles.length) * 90));
+        setAiProgressPct(Math.round(((i + 0.85) / dedupedIncoming.length) * 90));
 
         const fd = new FormData();
         fd.append('propertyName', activePropertyName);

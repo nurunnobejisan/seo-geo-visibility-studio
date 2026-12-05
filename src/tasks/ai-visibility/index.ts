@@ -198,3 +198,26 @@ export async function rebuildAiVisibilityWorkbookFromSummary(
     warnings: [],
   };
 }
+
+export async function runAiVisibilityFromExtractedText(options: {
+  propertyName: string;
+  extractedText: string;
+  filename: string;
+}): Promise<RunAiVisibilityTaskResult> {
+  if (!options.propertyName?.trim()) {
+    throw new Error('Please enter a property name before uploading an AI Visibility file.');
+  }
+  const propertyName = options.propertyName.trim();
+  const outputFilename = buildDeliverableFilename(propertyName, 'AI Visibility Metrics', 'xlsx');
+  const { partial, warnings } = parseAiVisibilityText(options.extractedText, propertyName);
+  const summary = mergeAiVisibilitySummaries(propertyName, [partial]);
+  const xlsxBuffer = await writeAiVisibilityWorkbook(summary, []);
+
+  return {
+    outputFilename,
+    xlsxBuffer,
+    summary,
+    warnings: Array.from(new Set(warnings)),
+    extractedTextPreview: options.extractedText.trim().slice(0, 2000),
+  };
+}

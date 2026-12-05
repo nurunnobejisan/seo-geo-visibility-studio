@@ -4,6 +4,7 @@ import { parseAiVisibilityText } from '@/tasks/ai-visibility/textParser';
 import { mergeAiVisibilitySummaries } from '@/tasks/ai-visibility/merge';
 import {
   rebuildAiVisibilityWorkbookFromSummary,
+  runAiVisibilityFromExtractedText,
   runAiVisibilityMultiInputTask,
 } from '@/tasks/ai-visibility';
 import { generateFinalSeoGeoDeck } from '@/tasks/final-report/deckBuilder';
@@ -131,5 +132,21 @@ describe('Step 3: PDF & Screenshot OCR AI Visibility Ingestion', () => {
     base.aiVisibility.topicScores = [];
     const buf = await generateFinalSeoGeoDeck(base);
     expect(buf.subarray(0, 2).toString('utf8')).toBe('PK');
+  });
+
+  it('builds AI Visibility Excel from browser-extracted PDF text (for 30+ MB PDFs)', async () => {
+    const res = await runAiVisibilityFromExtractedText({
+      propertyName: 'SpringHill Suites Louisville Downtown',
+      filename: 'visibility-overview-2026-11-06_to_2026-12-05.pdf',
+      extractedText:
+        'AI Visibility: 38.4%\nBrand Sentiment: 66\nBrand Mentions: 121\nPages Cited: 27\ntripadvisor.com 31\nmarriott.com 22',
+    });
+    expect(res.outputFilename).toBe(
+      'SpringHill Suites Louisville Downtown - AI Visibility Metrics.xlsx'
+    );
+    expect(res.summary.visibilityScorePct).toBe(38.4);
+    expect(res.summary.brandSentimentScore).toBe(66);
+    expect(res.summary.brandMentions).toBe(121);
+    expect(res.summary.pagesCited).toBe(27);
   });
 });
