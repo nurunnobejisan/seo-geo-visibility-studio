@@ -86,35 +86,37 @@ export function parseAiVisibilityText(
     .map((l) => l.trim())
     .filter(Boolean);
 
-  // 1. Visibility Score %
+  // 1. Visibility Score % (including truncated "AI Visibili..." card header)
   const visibilityScorePct =
     extractFirstNumber(cleanedText, [
-      /(?:ai\s+)?visibility\s*(?:score|rate|%)?[:\s\-–|]*([0-9]{1,3}(?:\.[0-9]+)?)\s*%/i,
+      /(?:ai\s+)?visibil(?:ity|[a-z]*\.{0,3})\s*(?:score|rate|%)?[:\s\-–|]*([0-9]{1,3}(?:\.[0-9]+)?)\s*%/i,
       /([0-9]{1,3}(?:\.[0-9]+)?)\s*%\s*(?:ai\s+)?visibility/i,
     ]) ??
     extractKpiNearLine(
       lines,
-      /\b(?:ai\s+)?visibility(?:\s+score)?\b/i,
+      /\b(?:ai\s+)?visibil(?:ity|[a-z]*\.{0,3})\b/i,
       /\b([0-9]{1,3}(?:\.[0-9]+)?)\s*%/,
-      /topic|breakdown/i
+      /topic|breakdown|platform\s+visib/i
     );
 
-  // 2. Brand Sentiment (0–100; 50 = neutral)
+  // 2. Brand Sentiment / Reputation (0–100; 50 = neutral; handles "56 Good (+1)")
   const brandSentimentScore =
     extractFirstNumber(cleanedText, [
-      /(?:brand\s+)?sentiment(?:\s+score)?[:\s\-–|]*([0-9]{1,3}(?:\.[0-9]+)?)(?:\s*\/\s*100)?/i,
-      /([0-9]{1,3}(?:\.[0-9]+)?)\s*\/\s*100\s*(?:brand\s+)?sentiment/i,
+      /(?:brand\s+)?(?:sentiment|reputat(?:ion|[a-z]*\.{0,3}))(?:\s+score)?[:\s\-–|]*([0-9]{1,3}(?:\.[0-9]+)?)(?:\s*\/\s*100)?/i,
+      /([0-9]{1,3}(?:\.[0-9]+)?)\s+(?:good|average|fair|poor|neutral)\b/i,
+      /([0-9]{1,3}(?:\.[0-9]+)?)\s*\/\s*100\s*(?:brand\s+)?(?:sentiment|reputation)/i,
     ]) ??
     extractKpiNearLine(
       lines,
-      /\b(?:brand\s+)?sentiment(?:\s+score)?\b/i,
+      /\b(?:brand\s+)?(?:sentiment|reputat(?:ion|[a-z]*\.{0,3}))(?:\s+score)?\b/i,
       /\b([0-9]{1,3}(?:\.[0-9]+)?)(?:\s*\/\s*100|\s*%)?/
     );
 
-  // 3. Brand Mentions
+  // 3. Brand Mentions (handles "127 AI mentions")
   const brandMentions =
     extractFirstNumber(cleanedText, [
       /(?:brand|total)\s+mentions[:\s\-–|]*([0-9][0-9,]*)/i,
+      /\b([0-9][0-9,]*)\s+ai\s+mentions\b/i,
       /mentions(?:\s*\([^)]*\))?[:\s\-–|]*([0-9][0-9,]*)/i,
     ]) ??
     extractKpiNearLine(
@@ -123,15 +125,17 @@ export function parseAiVisibilityText(
       /\b([0-9][0-9,]*)\b/
     );
 
-  // 4. Pages Cited
+  // 4. Pages Cited (handles "Website Citatio... 3 +1 pages")
   const pagesCited =
     extractFirstNumber(cleanedText, [
       /(?:unique\s+)?(?:pages|urls)\s+cited[:\s\-–|]*([0-9][0-9,]*)/i,
       /cited\s+(?:pages|urls)[:\s\-–|]*([0-9][0-9,]*)/i,
+      /website\s+citatio[a-z]*\.{0,3}[:\s\-–|]*([0-9][0-9,]*)/i,
+      /\b([0-9]{1,4})\s+\+\d+\s+pages\b/i,
     ]) ??
     extractKpiNearLine(
       lines,
-      /\b(?:pages\s+cited|cited\s+pages|unique\s+(?:source\s+)?urls)\b/i,
+      /\b(?:pages\s+cited|cited\s+pages|unique\s+(?:source\s+)?urls|website\s+citatio[a-z]*)\b/i,
       /\b([0-9][0-9,]*)\b/
     );
 

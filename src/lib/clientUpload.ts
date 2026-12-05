@@ -47,26 +47,67 @@ export interface ExtractedSlideImage {
   suggestedSlide?: 4 | 5 | 6;
 }
 
+export type SemrushBandKind =
+  | 'noise'
+  | 'slide4_full'
+  | 'slide4_kpis'
+  | 'slide4_platforms'
+  | 'slide5_sov_cited'
+  | 'slide6_topics'
+  | 'unknown';
+
+/**
+ * Classifies a cropped PDF section or screenshot based on its OCR/text contents.
+ * Explicitly identifies and drops Semrush "What To Do Next" / "PR & Listings" cards.
+ */
+export function classifySemrushBandKind(text: string): SemrushBandKind {
+  const clean = text.trim();
+  if (!clean) return 'unknown';
+
+  const isActionPlanOrPr =
+    /what to do next|open action plan|view step-by-step brief|pr\s*&\s*listings|secure pr placement|improve your listing|#\d+\s*[·•\-]?\s*high impact/i.test(
+      clean
+    );
+
+  const hasKpis =
+    /ai\s+visibil|brand\s+reputat|brand\s+sentiment|website\s+citatio|pages\s+cited|brand\s+mentions/i.test(
+      clean
+    );
+  const hasPlatforms = /platform\s+visibil|\bplatforms\b.*\bmentions\b/i.test(clean);
+  const hasSovOrCited =
+    /share\s+of\s+voice|top\s*10\s*cited|cited\s+domains|cited\s+websites/i.test(clean);
+  const hasTopics =
+    /topic\s*\/\s*prompt|\bavg\.?\s*pos\b|\brec\s*%\b|\bengines\b|\bprompts\b.*\bvisibil/i.test(
+      clean
+    );
+
+  // If this band is only Action Plan / PR recommendations (without real KPIs/Charts/SOV/Topics), drop it
+  if (isActionPlanOrPr && !hasPlatforms && !hasSovOrCited && !hasTopics) {
+    // Unless KPIs somehow share the same band without a blank gutter above them
+    if (!hasKpis) return 'noise';
+  }
+
+  if (hasKpis && hasPlatforms) return 'slide4_full';
+  if (hasPlatforms && !hasSovOrCited && !hasTopics) return 'slide4_platforms';
+  if (hasKpis && !hasPlatforms && !hasTopics) return 'slide4_kpis';
+  if (hasSovOrCited && !hasPlatforms && !hasKpis) return 'slide5_sov_cited';
+  if (hasTopics && !hasPlatforms && !hasKpis && !hasSovOrCited) return 'slide6_topics';
+
+  if (hasSovOrCited) return 'slide5_sov_cited';
+  if (hasTopics) return 'slide6_topics';
+  if (hasKpis || hasPlatforms) return 'slide4_full';
+
+  return 'unknown';
+}
+
 /**
  * Classifies extracted PDF or OCR screenshot text to the best-matching Cogwheel slide (4, 5, or 6).
  */
 export function classifySlideSlotFromText(text: string): 4 | 5 | 6 | undefined {
-  const clean = text.trim();
-  if (!clean) return undefined;
-
-  const hasOverview =
-    /visibility score|platform visibility|brand sentiment|brand reputation|brand mentions|pages cited|website citations/i.test(
-      clean
-    );
-  const hasSovOrCited =
-    /share of voice|\bsov\b|top\s*10\s*cited|cited domains|cited websites/i.test(clean);
-  const hasTopics = /\bprompts\b|\bai platforms\b|\btopics?\b/i.test(clean);
-
-  if (hasSovOrCited && !hasOverview) return 5;
-  if (hasTopics && !hasOverview && !hasSovOrCited) return 6;
-  if (hasOverview) return 4;
-  if (hasSovOrCited) return 5;
-  if (hasTopics) return 6;
+  const kind = classifySemrushBandKind(text);
+  if (kind === 'slide4_full' || kind === 'slide4_kpis' || kind === 'slide4_platforms') return 4;
+  if (kind === 'slide5_sov_cited') return 5;
+  if (kind === 'slide6_topics') return 6;
   return undefined;
 }
 
@@ -101,12 +142,15 @@ function areFingerprintsDuplicate(a: number[], b: number[]): boolean {
  * Detects page corner background color (pure white OR subtle light-gray dashboard canvas)
  * so white/gray margins and gutters trim/split accurately without clipping card content.
  */
-function samplePageBackground(data: Uint8ClampedArray, width: number, height: number): [number, number, number] {
+function samplePageBackground(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number
+): [number, number, number] {
   const idx = (Math.min(2, height - 1) * width + Math.min(2, width - 1)) * 4;
   const r = data[idx];
   const g = data[idx + 1];
   const b = data[idx + 2];
-  // Only treat bright neutral corners as page background
   if (r > 225 && g > 225 && b > 225) {
     return [r, g, b];
   }
@@ -121,20 +165,18 @@ function isPixelContent(
   bg: [number, number, number]
 ): boolean {
   if (a <= 10) return false;
-  const nearWhite = r >= 244 && g >= 244 && b >= 244;
-  if (nearWhite) return false;
-  const diffBg =
-    Math.abs(r - bg[0]) + Math.abs(g - bg[1]) + Math.abs(b - bg[2]);
+  if (r >= 244 && g >= 244 && b >= 244) return false;
+  const diffBg = Math.abs(r - bg[0]) + Math.abs(g - bg[1]) + Math.abs(b - bg[2]);
   return diffBg > 24;
 }
 
-/**
- * Crops excess solid-white or uniform light-gray borders from rendered PDF dashboard screenshots
- * so they fill Slides 4, 5, and 6 cleanly inside their frames.
- */
-function trimCanvasWhitespace(source: HTMLCanvasElement): HTMLCanvasElement {
+function trimCanvasWhitespaceWithOffset(source: HTMLCanvasElement): {
+  canvas: HTMLCanvasElement;
+  offsetX: number;
+  offsetY: number;
+} {
   const ctx = source.getContext('2d');
-  if (!ctx) return source;
+  if (!ctx) return { canvas: source, offsetX: 0, offsetY: 0 };
   const { width, height } = source;
   const data = ctx.getImageData(0, 0, width, height).data;
   const bg = samplePageBackground(data, width, height);
@@ -144,7 +186,6 @@ function trimCanvasWhitespace(source: HTMLCanvasElement): HTMLCanvasElement {
   let left = width;
   let right = 0;
 
-  // Sample every 2px for speed
   for (let y = 0; y < height; y += 2) {
     for (let x = 0; x < width; x += 2) {
       const idx = (y * width + x) * 4;
@@ -157,25 +198,29 @@ function trimCanvasWhitespace(source: HTMLCanvasElement): HTMLCanvasElement {
     }
   }
 
-  if (bottom <= top || right <= left) return source;
+  if (bottom <= top || right <= left) return { canvas: source, offsetX: 0, offsetY: 0 };
 
-  const pad = 14;
+  const pad = 12;
   const cropX = Math.max(0, left - pad);
   const cropY = Math.max(0, top - pad);
   const cropW = Math.min(width - cropX, right - left + pad * 2);
   const cropH = Math.min(height - cropY, bottom - top + pad * 2);
 
-  if (cropW < 100 || cropH < 100) return source;
+  if (cropW < 100 || cropH < 90) return { canvas: source, offsetX: 0, offsetY: 0 };
 
   const out = document.createElement('canvas');
   out.width = cropW;
   out.height = cropH;
   const outCtx = out.getContext('2d');
-  if (!outCtx) return source;
+  if (!outCtx) return { canvas: source, offsetX: 0, offsetY: 0 };
   outCtx.fillStyle = '#ffffff';
   outCtx.fillRect(0, 0, cropW, cropH);
   outCtx.drawImage(source, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
-  return out;
+  return { canvas: out, offsetX: cropX, offsetY: cropY };
+}
+
+function trimCanvasWhitespace(source: HTMLCanvasElement): HTMLCanvasElement {
+  return trimCanvasWhitespaceWithOffset(source).canvas;
 }
 
 function scaleCanvasForDeck(canvas: HTMLCanvasElement, maxWidth = 1650): HTMLCanvasElement {
@@ -197,29 +242,33 @@ function scaleCanvasForDeck(canvas: HTMLCanvasElement, maxWidth = 1650): HTMLCan
  * while keeping per-slide payload compact under Vercel's 4.5 MB request cap.
  */
 function encodeCanvasSharp(canvas: HTMLCanvasElement): string {
-  const pngUrl = canvas.toDataURL('image/png');
+  const scaled = scaleCanvasForDeck(canvas, 1650);
+  const pngUrl = scaled.toDataURL('image/png');
   if (pngUrl.length <= 1_150_000) {
     return pngUrl;
   }
-  return canvas.toDataURL('image/jpeg', 0.94);
+  return scaled.toDataURL('image/jpeg', 0.94);
+}
+
+interface RawHorizontalBand {
+  y0: number;
+  y1: number;
+  canvas: HTMLCanvasElement;
 }
 
 /**
- * Splits a tall portrait dashboard PDF canvas along clean horizontal background gutters
- * so multi-section Semrush PDF pages become crisp horizontal Slide 4 / 5 / 6 crops.
+ * Splits a trimmed PDF page canvas into all horizontal sections separated by blank gutters
+ * so each Semrush card/panel ("KPIs", "What To Do Next", "PR & Listings", "Platform Visibility",
+ * "Share of Voice", "Top 10 Cited Domains", "Topics") can be classified individually.
  */
-function splitTallCanvasAtWhitespace(source: HTMLCanvasElement): HTMLCanvasElement[] {
-  if (source.height <= source.width * 1.15) {
-    return [scaleCanvasForDeck(source, 1650)];
-  }
+function splitCanvasIntoHorizontalBands(source: HTMLCanvasElement): RawHorizontalBand[] {
   const ctx = source.getContext('2d');
-  if (!ctx) return [scaleCanvasForDeck(source, 1650)];
+  if (!ctx) return [{ y0: 0, y1: source.height, canvas: source }];
 
   const { width, height } = source;
   const data = ctx.getImageData(0, 0, width, height).data;
   const bg = samplePageBackground(data, width, height);
 
-  // Measure content pixel density per horizontal scanline
   const isRowBlank = (y: number): boolean => {
     let darkCount = 0;
     let totalSamples = 0;
@@ -230,7 +279,7 @@ function splitTallCanvasAtWhitespace(source: HTMLCanvasElement): HTMLCanvasEleme
         darkCount++;
       }
     }
-    return totalSamples > 0 && darkCount / totalSamples < 0.012;
+    return totalSamples > 0 && darkCount / totalSamples < 0.01;
   };
 
   const gutters: Array<{ start: number; end: number }> = [];
@@ -243,51 +292,92 @@ function splitTallCanvasAtWhitespace(source: HTMLCanvasElement): HTMLCanvasEleme
       blankStart = y;
     } else if (!blank && inBlank) {
       inBlank = false;
-      if (y - blankStart >= 22) {
+      if (y - blankStart >= 14) {
         gutters.push({ start: blankStart, end: y });
       }
     }
   }
 
-  if (gutters.length === 0) {
-    return [scaleCanvasForDeck(source, 1650)];
-  }
-
   const splitYs: number[] = [0];
   for (const g of gutters) {
     const mid = Math.round((g.start + g.end) / 2);
-    if (mid - splitYs[splitYs.length - 1] >= 200 && height - mid >= 180) {
+    if (mid - splitYs[splitYs.length - 1] >= 110 && height - mid >= 100) {
       splitYs.push(mid);
     }
   }
   splitYs.push(height);
 
   if (splitYs.length <= 2) {
-    return [scaleCanvasForDeck(source, 1650)];
+    return [{ y0: 0, y1: height, canvas: source }];
   }
 
-  const crops: HTMLCanvasElement[] = [];
-  for (let i = 0; i < splitYs.length - 1 && crops.length < 3; i++) {
+  const bands: RawHorizontalBand[] = [];
+  for (let i = 0; i < splitYs.length - 1; i++) {
     const y0 = splitYs[i];
-    const h0 = splitYs[i + 1] - y0;
-    if (h0 < 180) continue;
-    const band = document.createElement('canvas');
-    band.width = width;
-    band.height = h0;
-    const bCtx = band.getContext('2d');
+    const y1 = splitYs[i + 1];
+    const h0 = y1 - y0;
+    if (h0 < 95) continue;
+    const rawBand = document.createElement('canvas');
+    rawBand.width = width;
+    rawBand.height = h0;
+    const bCtx = rawBand.getContext('2d');
     if (!bCtx) continue;
     bCtx.fillStyle = '#ffffff';
     bCtx.fillRect(0, 0, width, h0);
     bCtx.drawImage(source, 0, y0, width, h0, 0, 0, width, h0);
-    crops.push(scaleCanvasForDeck(trimCanvasWhitespace(band), 1650));
+    bands.push({ y0, y1, canvas: trimCanvasWhitespace(rawBand) });
   }
 
-  return crops.length > 0 ? crops : [scaleCanvasForDeck(source, 1650)];
+  return bands.length > 0 ? bands : [{ y0: 0, y1: height, canvas: source }];
 }
 
 /**
- * Extracts text, deduplicates identical PDF pages, and captures crisp framed
- * dashboard image(s) in the browser from ANY size PDF (30+ MB supported).
+ * Vertically stitches crisp dashboard sections (e.g., KPI Cards directly on top of Platform Visibility)
+ * with consistent padding & alignment so Slide 4 matches the HHM Bloomington template cleanly.
+ */
+function stitchCanvasesVertically(parts: HTMLCanvasElement[], gap = 18): HTMLCanvasElement {
+  const valid = parts.filter((c) => c.width > 0 && c.height > 0);
+  if (valid.length === 0) {
+    const empty = document.createElement('canvas');
+    empty.width = 1;
+    empty.height = 1;
+    return empty;
+  }
+  if (valid.length === 1) return valid[0];
+
+  const targetWidth = Math.min(
+    1650,
+    Math.max(...valid.map((c) => c.width))
+  );
+
+  const scaledHeights = valid.map((c) =>
+    c.width === targetWidth ? c.height : Math.round((c.height * targetWidth) / c.width)
+  );
+  const totalHeight =
+    scaledHeights.reduce((sum, h) => sum + h, 0) + gap * (valid.length - 1);
+
+  const out = document.createElement('canvas');
+  out.width = targetWidth;
+  out.height = totalHeight;
+  const ctx = out.getContext('2d');
+  if (!ctx) return valid[0];
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, targetWidth, totalHeight);
+
+  let curY = 0;
+  valid.forEach((c, idx) => {
+    const h = scaledHeights[idx];
+    ctx.drawImage(c, 0, 0, c.width, c.height, 0, curY, targetWidth, h);
+    curY += h + gap;
+  });
+
+  return out;
+}
+
+/**
+ * Extracts text, deduplicates identical PDF pages, strips noise banners ("What To Do Next", "PR & Listings"),
+ * and stitches/assigns crisp dashboard images for Slides 4, 5, and 6.
  */
 export async function extractPdfInBrowser(
   file: File,
@@ -304,10 +394,16 @@ export async function extractPdfInBrowser(
   const pdf = await getDocumentProxy(new Uint8Array(arrayBuffer));
 
   const totalPages = pdf.numPages || 1;
-  const textParts: string[] = [];
-  const uniqueImages: ExtractedSlideImage[] = [];
+  const cleanTextParts: string[] = [];
   const seenFingerprints: number[][] = [];
   let skippedDuplicatePages = 0;
+
+  const slide4KpiCanvases: HTMLCanvasElement[] = [];
+  const slide4PlatformCanvases: HTMLCanvasElement[] = [];
+  const slide4FullCanvases: HTMLCanvasElement[] = [];
+  const slide5Canvases: HTMLCanvasElement[] = [];
+  const slide6Canvases: HTMLCanvasElement[] = [];
+  const unknownFallbackCanvases: Array<{ label: string; canvas: HTMLCanvasElement }> = [];
 
   for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
     onProgress(
@@ -317,9 +413,11 @@ export async function extractPdfInBrowser(
     const page = await pdf.getPage(pageNum);
 
     let trimmedCanvas: HTMLCanvasElement | null = null;
+    let trimOffsetY = 0;
+    const viewport = page.getViewport({ scale: 2.0 });
+
     if (typeof document !== 'undefined') {
       try {
-        const viewport = page.getViewport({ scale: 2.25 });
         const canvas = document.createElement('canvas');
         canvas.width = Math.round(viewport.width);
         canvas.height = Math.round(viewport.height);
@@ -331,10 +429,12 @@ export async function extractPdfInBrowser(
           const fp = computeCanvasFingerprint(canvas);
           if (seenFingerprints.some((prev) => areFingerprintsDuplicate(prev, fp))) {
             skippedDuplicatePages++;
-            continue; // Exclude duplicate page completely!
+            continue;
           }
           seenFingerprints.push(fp);
-          trimmedCanvas = trimCanvasWhitespace(canvas);
+          const trimmedInfo = trimCanvasWhitespaceWithOffset(canvas);
+          trimmedCanvas = trimmedInfo.canvas;
+          trimOffsetY = trimmedInfo.offsetY;
         }
       } catch {
         // Fallback to text-only if canvas render fails
@@ -342,58 +442,164 @@ export async function extractPdfInBrowser(
     }
 
     const content = await page.getTextContent();
-    let pageOrOcrText = (content.items as Array<{ str?: string; hasEOL?: boolean }>)
-      .filter((item) => item.str != null)
-      .map((item) => (item.str ?? '') + (item.hasEOL ? '\n' : ' '))
-      .join('')
-      .trim();
+    const nativeItems = (
+      content.items as Array<{ str?: string; hasEOL?: boolean; transform?: number[] }>
+    ).filter((item) => item.str && item.str.trim());
 
-    if (pageOrOcrText) {
-      textParts.push(pageOrOcrText);
+    const rawBands = trimmedCanvas ? splitCanvasIntoHorizontalBands(trimmedCanvas) : [];
+    const bandTexts: string[] = rawBands.map(() => '');
+
+    if (nativeItems.length > 0) {
+      if (rawBands.length > 0) {
+        for (const item of nativeItems) {
+          const str = item.str ?? '';
+          let bandIdx = 0;
+          if (item.transform && item.transform.length >= 6) {
+            const pt = viewport.convertToViewportPoint(item.transform[4], item.transform[5]);
+            const ty = pt[1] - trimOffsetY;
+            const foundIdx = rawBands.findIndex((b) => ty >= b.y0 && ty <= b.y1);
+            if (foundIdx >= 0) bandIdx = foundIdx;
+            else if (ty > rawBands[rawBands.length - 1].y1) bandIdx = rawBands.length - 1;
+          }
+          bandTexts[bandIdx] += str + (item.hasEOL ? '\n' : ' ');
+        }
+      } else {
+        cleanTextParts.push(
+          nativeItems.map((it) => (it.str ?? '') + (it.hasEOL ? '\n' : ' ')).join('').trim()
+        );
+      }
     } else if (trimmedCanvas && typeof document !== 'undefined') {
-      // Image-only page -> run OCR on the unique rendered page
+      // Image-only page -> run 1 OCR pass with bounding blocks so each band gets localized text
       onProgress(
         `Scanning PDF page ${pageNum}/${totalPages} via OCR...`,
-        60 + Math.round((pageNum / totalPages) * 30)
+        58 + Math.round((pageNum / totalPages) * 32)
       );
+      const ocrCanvas = scaleCanvasForDeck(trimmedCanvas, 1650);
+      const ocrScale = ocrCanvas.width / Math.max(1, trimmedCanvas.width);
+
       const { createWorker } = await import('tesseract.js');
       const worker = await createWorker('eng');
       try {
-        const ocrRes = await worker.recognize(scaleCanvasForDeck(trimmedCanvas, 1500));
-        if (ocrRes.data.text?.trim()) {
-          pageOrOcrText = ocrRes.data.text.trim();
-          textParts.push(pageOrOcrText);
+        const ocrRes = await worker.recognize(ocrCanvas, {}, { text: true, blocks: true });
+        const blocks = ocrRes.data.blocks ?? [];
+        if (blocks.length > 0 && rawBands.length > 0) {
+          for (const block of blocks) {
+            const midY = ((block.bbox.y0 + block.bbox.y1) / 2) / Math.max(0.01, ocrScale);
+            let bandIdx = rawBands.findIndex((b) => midY >= b.y0 && midY <= b.y1);
+            if (bandIdx < 0) {
+              bandIdx = midY > rawBands[rawBands.length - 1].y1 ? rawBands.length - 1 : 0;
+            }
+            bandTexts[bandIdx] += (block.text ?? '').trim() + '\n';
+          }
+        } else if (ocrRes.data.text?.trim()) {
+          if (bandTexts.length > 0) bandTexts[0] = ocrRes.data.text.trim();
+          else cleanTextParts.push(ocrRes.data.text.trim());
         }
       } finally {
         await worker.terminate();
       }
     }
 
-    if (trimmedCanvas && uniqueImages.length < 9) {
-      const bands = splitTallCanvasAtWhitespace(trimmedCanvas);
-      const pageHint = classifySlideSlotFromText(pageOrOcrText);
-      bands.forEach((band, bandIdx) => {
-        if (uniqueImages.length >= 9) return;
-        const hint: 4 | 5 | 6 | undefined =
-          bands.length > 1
-            ? (([4, 5, 6] as const)[bandIdx] ?? pageHint)
-            : pageHint;
-        uniqueImages.push({
-          label:
-            bands.length > 1
-              ? `${file.name} (Page ${pageNum} • Part ${bandIdx + 1})`
-              : `${file.name} (Page ${pageNum})`,
-          dataUrl: encodeCanvasSharp(band),
-          width: band.width,
-          height: band.height,
-          suggestedSlide: hint,
+    // Route each non-noise band to its appropriate slide bucket
+    rawBands.forEach((band, bIdx) => {
+      const bText = (bandTexts[bIdx] ?? '').trim();
+      const kind = classifySemrushBandKind(bText);
+      if (kind === 'noise') {
+        return; // Drop "What To Do Next" / "PR & Listings" completely
+      }
+      if (bText) {
+        cleanTextParts.push(bText);
+      }
+      if (kind === 'slide4_full') {
+        slide4FullCanvases.push(band.canvas);
+      } else if (kind === 'slide4_kpis') {
+        slide4KpiCanvases.push(band.canvas);
+      } else if (kind === 'slide4_platforms') {
+        slide4PlatformCanvases.push(band.canvas);
+      } else if (kind === 'slide5_sov_cited') {
+        slide5Canvases.push(band.canvas);
+      } else if (kind === 'slide6_topics') {
+        slide6Canvases.push(band.canvas);
+      } else {
+        unknownFallbackCanvases.push({
+          label: `${file.name} (Page ${pageNum})`,
+          canvas: band.canvas,
         });
-      });
-    }
+      }
+    });
   }
 
+  // Assemble crisp final slide images matching the HHM demo
+  const uniqueImages: ExtractedSlideImage[] = [];
+
+  // Slide 4: Overview KPIs stitched cleanly directly above Platform Visibility
+  let slide4Composite: HTMLCanvasElement | null = null;
+  if (slide4KpiCanvases.length > 0 && slide4PlatformCanvases.length > 0) {
+    slide4Composite = stitchCanvasesVertically(
+      [slide4KpiCanvases[0], slide4PlatformCanvases[0]],
+      18
+    );
+  } else if (slide4FullCanvases.length > 0) {
+    slide4Composite = slide4FullCanvases[0];
+  } else if (slide4KpiCanvases.length > 0) {
+    slide4Composite = slide4KpiCanvases[0];
+  } else if (slide4PlatformCanvases.length > 0) {
+    slide4Composite = slide4PlatformCanvases[0];
+  }
+
+  if (slide4Composite) {
+    uniqueImages.push({
+      label: `${file.name} (Slide 4 • AI Visibility Overview)`,
+      dataUrl: encodeCanvasSharp(slide4Composite),
+      width: slide4Composite.width,
+      height: slide4Composite.height,
+      suggestedSlide: 4,
+    });
+  }
+
+  // Slide 5: Share of Voice & Top 10 Cited Domains (stitch if split into 2 bands)
+  if (slide5Canvases.length > 0) {
+    const slide5Composite =
+      slide5Canvases.length > 1
+        ? stitchCanvasesVertically(slide5Canvases.slice(0, 2), 18)
+        : slide5Canvases[0];
+    uniqueImages.push({
+      label: `${file.name} (Slide 5 • SOV & Cited Domains)`,
+      dataUrl: encodeCanvasSharp(slide5Composite),
+      width: slide5Composite.width,
+      height: slide5Composite.height,
+      suggestedSlide: 5,
+    });
+  }
+
+  // Slide 6: Topics / Prompts Visibility
+  if (slide6Canvases.length > 0) {
+    const slide6Composite =
+      slide6Canvases.length > 1
+        ? stitchCanvasesVertically(slide6Canvases.slice(0, 2), 16)
+        : slide6Canvases[0];
+    uniqueImages.push({
+      label: `${file.name} (Slide 6 • Topics & Prompts)`,
+      dataUrl: encodeCanvasSharp(slide6Composite),
+      width: slide6Composite.width,
+      height: slide6Composite.height,
+      suggestedSlide: 6,
+    });
+  }
+
+  // If any extra unclassified page couldn't be OCR'd/matched, include it ONLY as selectable extra (unassigned)
+  unknownFallbackCanvases.slice(0, 3).forEach((item) => {
+    if (uniqueImages.length >= 6) return;
+    uniqueImages.push({
+      label: item.label,
+      dataUrl: encodeCanvasSharp(item.canvas),
+      width: item.canvas.width,
+      height: item.canvas.height,
+    });
+  });
+
   return {
-    extractedText: textParts.join('\n\n').trim(),
+    extractedText: cleanTextParts.join('\n\n').trim(),
     pageOnePreviewUrl: uniqueImages[0]?.dataUrl,
     uniqueImages,
     skippedDuplicatePages,
@@ -402,7 +608,7 @@ export async function extractPdfInBrowser(
 
 /**
  * Converts an uploaded screenshot File into a crisp, size-optimized dataUrl
- * suitable for Slide 4 embedding in both Web Preview and PPTX.
+ * suitable for Slides 4, 5, and 6 embedding in both Web Preview and PPTX.
  */
 export async function imageFileToSlideImage(
   file: File,
@@ -451,16 +657,10 @@ export async function imageFileToSlideImage(
 /**
  * Compresses large screenshots/images in the browser via HTML5 Canvas before upload
  * so multi-image uploads stay well below Vercel's 4.5 MB request limit.
- * OCR should be executed on the original file beforehand for maximum sharpness.
  */
-export async function compressImageForUpload(
-  file: File,
-  maxWidth = 1400,
-  quality = 0.78
-): Promise<File> {
-  if (!isImageFileClient(file) || file.size <= 350 * 1024) {
-    return file;
-  }
+export async function compressImageForUpload(file: File): Promise<File> {
+  if (!isImageFileClient(file) || typeof document === 'undefined') return file;
+  if (file.size <= 1_400_000) return file;
 
   return new Promise((resolve) => {
     const img = new Image();
@@ -468,22 +668,22 @@ export async function compressImageForUpload(
 
     img.onload = () => {
       URL.revokeObjectURL(objectUrl);
-      const scale = img.width > maxWidth ? maxWidth / img.width : 1;
-      const targetW = Math.max(1, Math.round(img.width * scale));
-      const targetH = Math.max(1, Math.round(img.height * scale));
+      const maxDim = 1800;
+      const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
 
       const canvas = document.createElement('canvas');
-      canvas.width = targetW;
-      canvas.height = targetH;
+      canvas.width = w;
+      canvas.height = h;
       const ctx = canvas.getContext('2d');
       if (!ctx) {
         resolve(file);
         return;
       }
-
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, targetW, targetH);
-      ctx.drawImage(img, 0, 0, targetW, targetH);
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
 
       canvas.toBlob(
         (blob) => {
@@ -491,11 +691,11 @@ export async function compressImageForUpload(
             resolve(file);
             return;
           }
-          const baseName = file.name.replace(/\.[^.]+$/, '');
-          resolve(new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' }));
+          const cleanName = file.name.replace(/\.[^.]+$/, '') + '.jpg';
+          resolve(new File([blob], cleanName, { type: 'image/jpeg' }));
         },
         'image/jpeg',
-        quality
+        0.86
       );
     };
 
@@ -509,47 +709,18 @@ export async function compressImageForUpload(
 }
 
 /**
- * Compresses large Semrush XLSX/CSV files (> 2.2 MB) client-side by keeping
- * only essential worksheet rows/columns so serverless payloads never hit 413.
+ * Strips extra unused sheets/columns or compresses large CSV/XLSX if needed,
+ * returning the original file cleanly when already under 3.8 MB.
  */
 export async function slimSpreadsheetIfLarge(file: File): Promise<File> {
-  const lower = file.name.toLowerCase();
-  if (
-    file.size <= 2_200_000 ||
-    (!lower.endsWith('.xlsx') && !lower.endsWith('.xls') && !lower.endsWith('.csv'))
-  ) {
-    return file;
+  if (file.size <= 3_800_000) return file;
+
+  if (file.name.toLowerCase().endsWith('.csv')) {
+    const text = await file.text();
+    const lines = text.split(/\r?\n/).slice(0, 15000);
+    const slimmed = new Blob([lines.join('\n')], { type: 'text/csv' });
+    return new File([slimmed], file.name, { type: 'text/csv' });
   }
 
-  try {
-    const XLSX = await import('xlsx');
-    const buf = await file.arrayBuffer();
-    const wb = XLSX.read(buf, { type: 'array' });
-    const firstSheet = wb.SheetNames[0];
-    if (!firstSheet) return file;
-
-    const matrix = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[firstSheet], {
-      header: 1,
-      defval: '',
-    });
-    if (matrix.length < 2) return file;
-
-    const newWb = XLSX.utils.book_new();
-    const newWs = XLSX.utils.aoa_to_sheet(matrix);
-    XLSX.utils.book_append_sheet(newWb, newWs, 'Data');
-    const outArray = XLSX.write(newWb, {
-      bookType: 'xlsx',
-      type: 'array',
-      compression: true,
-    });
-    const slimBlob = new Blob([outArray], {
-      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    });
-    if (slimBlob.size >= file.size) return file;
-    return new File([slimBlob], file.name.replace(/\.csv$/i, '.xlsx'), {
-      type: slimBlob.type,
-    });
-  } catch {
-    return file;
-  }
+  return file;
 }

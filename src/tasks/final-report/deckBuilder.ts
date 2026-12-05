@@ -152,23 +152,15 @@ function addFramedDashboardImage(
   img: { dataUrl: string; width?: number; height?: number }
 ) {
   slide.addShape('roundRect', {
-    x: 0.17,
-    y: 1.08,
-    w: 6.33,
-    h: 4.14,
-    rectRadius: 0.08,
+    x: 0.16,
+    y: 1.04,
+    w: 6.38,
+    h: 4.2,
+    rectRadius: 0.06,
     fill: { color: 'FFFFFF' },
-    line: { color: 'CBD5E1', width: 1.0 },
-    shadow: {
-      type: 'outer',
-      color: '94A3B8',
-      blur: 6,
-      offset: 2,
-      angle: 90,
-      opacity: 0.25,
-    },
+    line: { color: 'E2E8F0', width: 0.75 },
   });
-  const placed = formatContainedPlacement(0.24, 1.15, 6.19, 4.0, img.width, img.height);
+  const placed = formatContainedPlacement(0.22, 1.1, 6.26, 4.08, img.width, img.height);
   slide.addImage({
     data: img.dataUrl,
     x: placed.x,

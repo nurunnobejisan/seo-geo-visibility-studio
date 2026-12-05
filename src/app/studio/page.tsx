@@ -569,14 +569,14 @@ export default function StudioPage() {
         );
       }
 
-      // Smartly assign extracted PDF sections & uploaded screenshots across Slides 4, 5, and 6 without duplicating
+      // Smartly assign extracted PDF composites & uploaded screenshots ONLY to their matching slide (4, 5, or 6)
       if (capturedCandidates.length > 0) {
         const usedIds = new Set<string>(
           [nextAssignments.slide4, nextAssignments.slide5, nextAssignments.slide6].filter(
             (v): v is string => Boolean(v)
           )
         );
-        // Pass 1: honor text-based slide classifications first
+        // Assign items matching classified slide 4 / 5 / 6 into open slots
         for (const c of capturedCandidates) {
           if (!c.suggestedSlide || usedIds.has(c.id)) continue;
           const slotKey = `slide${c.suggestedSlide}` as keyof SlideImageAssignments;
@@ -585,14 +585,13 @@ export default function StudioPage() {
             usedIds.add(c.id);
           }
         }
-        // Pass 2: assign remaining unique images sequentially into any open slots (4 -> 5 -> 6)
-        const slots: Array<keyof SlideImageAssignments> = ['slide4', 'slide5', 'slide6'];
-        for (const c of capturedCandidates) {
-          if (usedIds.has(c.id)) continue;
-          const openSlot = slots.find((s) => !nextAssignments[s]);
-          if (!openSlot) break;
-          nextAssignments[openSlot] = c.id;
-          usedIds.add(c.id);
+        // Only fall back for Slide 4 (Overview) when no overview section was explicitly tagged
+        if (!nextAssignments.slide4) {
+          const fallbackCandidate = capturedCandidates.find((c) => !usedIds.has(c.id));
+          if (fallbackCandidate) {
+            nextAssignments.slide4 = fallbackCandidate.id;
+            usedIds.add(fallbackCandidate.id);
+          }
         }
       }
 

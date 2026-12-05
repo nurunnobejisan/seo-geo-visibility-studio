@@ -161,4 +161,15 @@ describe('Step 3: PDF & Screenshot OCR AI Visibility Ingestion', () => {
     expect(buf.subarray(0, 2).toString('utf8')).toBe('PK');
     expect(buf.byteLength).toBeGreaterThan(20_000);
   });
+
+  it('extracts Semrush truncated OCR KPI cards accurately (AI Visibili / Brand Reputati / Website Citatio)', () => {
+    const { partial } = parseAiVisibilityText(
+      `AI Visibili...\n9.1%\n-10.3 pts\n127 AI mentions\nBrand Reputati...\n56\nGood (+1)\nWebsite Citatio...\n3\n+1 pages`,
+      'The Curtis Denver'
+    );
+    expect(partial.visibilityScorePct).toBe(9.1);
+    expect(partial.brandSentimentScore).toBe(56);
+    expect(partial.brandMentions).toBe(127);
+    expect(partial.pagesCited).toBe(3);
+  });
 });
