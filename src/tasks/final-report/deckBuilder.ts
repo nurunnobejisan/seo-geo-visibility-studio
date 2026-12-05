@@ -1,6 +1,13 @@
 import PptxGenJS from 'pptxgenjs';
 import { Slide3BacklinkSummary } from '../semrush-refdomains/transformer';
 import { buildDeliverableFilename } from '../shared/filename';
+import {
+  ANALYTICS_LOGO_DATA_URL,
+  COVER_BG_DATA_URL,
+  FADED_GEARS_BR_DATA_URL,
+  FADED_GEARS_TL_DATA_URL,
+  GEAR_BADGE_DATA_URL,
+} from './templateAssets';
 
 export interface FinalSeoGeoPayload {
   propertyName: string;
@@ -29,13 +36,118 @@ export interface FinalSeoGeoPayload {
   };
 }
 
+const PURPLE_PRIMARY = '4E2D82';
+const PURPLE_TITLE = '4E1E84';
+const PURPLE_BORDER = '5E2B97';
+const TEAL_LINK = '0D9488';
+const GREEN_GAIN = '274E13';
+const DARK_TEXT = '222222';
+const BODY_GRAY = '434343';
+const TABLE_HEADER_GRAY = 'CCCCCC';
+const BORDER_SUBTLE = 'D9D9D9';
+
 export function buildFinalReportFilename(propertyName: string): string {
   return buildDeliverableFilename(propertyName, 'Final SEO-GEO Analysis Report', 'pptx');
 }
 
+function addTemplateChrome(
+  slide: PptxGenJS.Slide,
+  slideNumber: number,
+  options: { showBottomRightGears?: boolean } = {}
+) {
+  slide.background = { color: 'FFFFFF' };
+
+  // Top-left faded Cogwheel dual-gear watermark (1:1 aspect ratio matching template PNG)
+  slide.addImage({
+    data: FADED_GEARS_TL_DATA_URL,
+    x: 0.0,
+    y: -0.18,
+    w: 1.65,
+    h: 1.65,
+  });
+
+  if (options.showBottomRightGears) {
+    slide.addImage({
+      data: FADED_GEARS_BR_DATA_URL,
+      x: 8.32,
+      y: 3.74,
+      w: 1.65,
+      h: 1.65,
+    });
+  }
+
+  // Top-right gear badge + centered slide number
+  slide.addImage({
+    data: GEAR_BADGE_DATA_URL,
+    x: 9.36,
+    y: 0.26,
+    w: 0.42,
+    h: 0.42,
+  });
+  slide.addText(String(slideNumber), {
+    x: 9.27,
+    y: 0.34,
+    w: 0.6,
+    h: 0.26,
+    fontSize: 10,
+    color: '595959',
+    fontFace: 'Arial',
+    align: 'center',
+    valign: 'middle',
+    margin: 0,
+  });
+
+  // Bottom signature purple bar (10.0" x 5.625" canvas)
+  slide.addShape('rect', {
+    x: 0,
+    y: 5.42,
+    w: 10.0,
+    h: 0.21,
+    fill: { color: PURPLE_PRIMARY },
+    line: { color: PURPLE_PRIMARY, width: 0 },
+  });
+}
+
+function addSlideTitle(slide: PptxGenJS.Slide, title: string, opts?: { x?: number; w?: number }) {
+  slide.addText(title, {
+    x: opts?.x ?? 0.5,
+    y: 0.26,
+    w: opts?.w ?? 8.86,
+    h: 0.63,
+    fontSize: 28,
+    bold: true,
+    color: PURPLE_TITLE,
+    fontFace: 'Arial',
+    align: 'center',
+    valign: 'middle',
+    margin: 0,
+  });
+}
+
+function formatContainedPlacement(
+  boxX: number,
+  boxY: number,
+  boxW: number,
+  boxH: number,
+  imgW?: number,
+  imgH?: number
+) {
+  if (!imgW || !imgH || imgW <= 0 || imgH <= 0) {
+    return { x: boxX, y: boxY, w: boxW, h: boxH };
+  }
+  const boxRatio = boxW / boxH;
+  const imgRatio = imgW / imgH;
+  if (imgRatio > boxRatio) {
+    const h = boxW / imgRatio;
+    return { x: boxX, y: boxY + (boxH - h) / 2, w: boxW, h };
+  }
+  const w = boxH * imgRatio;
+  return { x: boxX + (boxW - w) / 2, y: boxY, w, h: boxH };
+}
+
 export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Promise<Buffer> {
   const pptx = new PptxGenJS();
-  pptx.layout = 'LAYOUT_16x9';
+  pptx.layout = 'LAYOUT_16x9'; // 10.0" x 5.625"
   pptx.title = `${payload.propertyName} — Final SEO/GEO Analysis Report`;
   pptx.author = 'SEO & AI Visibility Studio';
 
@@ -50,545 +162,799 @@ export async function generateFinalSeoGeoDeck(payload: FinalSeoGeoPayload): Prom
     'xlsx'
   );
 
-  // SLIDE 1: Cover
+  // =========================================================================
+  // SLIDE 1: Cover Slide (Courtyard/HHM Purple Template)
+  // =========================================================================
   const s1 = pptx.addSlide();
-  s1.background = { color: '1B365D' };
-  s1.addShape(pptx.ShapeType.rect, {
-    x: 0.8,
-    y: 1.85,
-    w: 1.2,
-    h: 0.08,
-    fill: { color: '63B3ED' },
-    line: { color: '63B3ED' },
+  s1.addImage({
+    data: COVER_BG_DATA_URL,
+    x: 0,
+    y: 0,
+    w: 10.0,
+    h: 5.625,
   });
+
+  const propLen = payload.propertyName.trim().length;
+  const coverTitleFontSize = propLen > 52 ? 30 : propLen > 36 ? 36 : 44;
+
   s1.addText(payload.propertyName, {
-    x: 0.8,
-    y: 2.1,
-    w: 11.7,
-    h: 1.2,
-    fontSize: 34,
+    x: 0.43,
+    y: 1.3,
+    w: 9.02,
+    h: 1.62,
+    fontSize: coverTitleFontSize,
     bold: true,
     color: 'FFFFFF',
-    fontFace: 'Calibri',
-  });
-  s1.addText('Final SEO/GEO Analysis Report', {
-    x: 0.8,
-    y: 3.4,
-    w: 11.7,
-    h: 0.7,
-    fontSize: 20,
-    color: '90CDF4',
-    fontFace: 'Calibri',
-  });
-  s1.addText('Organic Search • Backlinking & Authority • AI Visibility (GEO)', {
-    x: 0.8,
-    y: 4.3,
-    w: 11.7,
-    h: 0.4,
-    fontSize: 12,
-    color: 'CBD5E0',
-    fontFace: 'Calibri',
+    fontFace: 'Arial',
+    valign: 'bottom',
+    margin: 0,
   });
 
-  // SLIDE 2: Total Keyword Ranking Summary
-  const s2 = pptx.addSlide();
-  s2.addText('Total Keyword Ranking Summary', {
-    x: 0.6,
-    y: 0.4,
-    w: 12,
-    h: 0.6,
-    fontSize: 24,
-    bold: true,
-    color: '1B365D',
-    fontFace: 'Calibri',
+  s1.addText('Final SEO/GEO Analysis Report', {
+    x: 0.43,
+    y: 3.0,
+    w: 6.52,
+    h: 1.03,
+    fontSize: 30,
+    color: 'FFFFFF',
+    fontFace: 'Arial',
+    valign: 'top',
+    margin: 0,
   });
+
+  s1.addImage({
+    data: ANALYTICS_LOGO_DATA_URL,
+    x: 2.22,
+    y: 4.71,
+    w: 1.79,
+    h: 0.69,
+  });
+
+  // =========================================================================
+  // SLIDE 2: Total Keyword Ranking Summary
+  // =========================================================================
+  const s2 = pptx.addSlide();
+  addTemplateChrome(s2, 2, { showBottomRightGears: true });
+  addSlideTitle(s2, 'Total Keyword Ranking Summary');
+
+  // Left purple-bordered explanation box
+  s2.addShape('rect', {
+    x: 0.8,
+    y: 1.34,
+    w: 3.88,
+    h: 2.94,
+    fill: { color: 'FFFFFF' },
+    line: { color: PURPLE_PRIMARY, width: 1.5 },
+  });
+
+  s2.addText(
+    [
+      {
+        text: 'Part of the benefit of any SEO strategy project is getting more attention to a website through all of the changes being done.  This attracts the search engines to re-spider the site multiple times during the project.  The result can be rankings for keywords and topics we did not focus on, but the spiders picked up to our benefit.',
+        options: { fontSize: 11, color: DARK_TEXT, fontFace: 'Arial', breakLine: true, paraSpaceAfter: 10 },
+      },
+      {
+        text: `These are the top keyword performers as of the end of our project.  For a full list of all keyword rankings, refer to the attached Organic Positions report (${positionsFilename}).`,
+        options: { fontSize: 11, color: DARK_TEXT, fontFace: 'Arial' },
+      },
+    ],
+    {
+      x: 0.92,
+      y: 1.46,
+      w: 3.64,
+      h: 2.7,
+      valign: 'top',
+      margin: 0,
+    }
+  );
+
+  s2.addText('Full Keyword Ranking List', {
+    x: 0.88,
+    y: 4.55,
+    w: 3.7,
+    h: 0.35,
+    fontSize: 12,
+    bold: true,
+    underline: { style: 'sng' },
+    color: TEAL_LINK,
+    fontFace: 'Arial',
+    margin: 0,
+  });
+
+  // Right Keyword Table (up to 10 rows)
+  const topKw = payload.topKeywords.slice(0, 10);
   const kwRows: PptxGenJS.TableRow[] = [
     [
-      { text: 'Top Keywords Gained', options: { bold: true, color: 'FFFFFF', fill: { color: '1B365D' } } },
-      { text: 'Ranking', options: { bold: true, color: 'FFFFFF', fill: { color: '1B365D' }, align: 'right' } },
-      { text: 'Search Volume', options: { bold: true, color: 'FFFFFF', fill: { color: '1B365D' }, align: 'right' } },
-    ],
-    ...payload.topKeywords.slice(0, 11).map((k, idx) => [
-      { text: k.keyword, options: { fill: { color: idx % 2 === 1 ? 'F7FAFC' : 'FFFFFF' } } },
-      { text: String(k.ranking), options: { align: 'right' as const, fill: { color: idx % 2 === 1 ? 'F7FAFC' : 'FFFFFF' } } },
       {
-        text: k.volume !== null ? k.volume.toLocaleString() : '—',
-        options: { align: 'right' as const, fill: { color: idx % 2 === 1 ? 'F7FAFC' : 'FFFFFF' } },
+        text: 'Top Keywords Gained',
+        options: {
+          fill: { color: TABLE_HEADER_GRAY },
+          bold: true,
+          color: '111111',
+          fontSize: 11,
+          fontFace: 'Arial',
+          align: 'left',
+          valign: 'middle',
+        },
       },
-    ]),
-  ];
-  s2.addTable(kwRows, {
-    x: 0.6,
-    y: 1.25,
-    w: 12.1,
-    colW: [7.6, 2.0, 2.5],
-    fontSize: 11,
-    fontFace: 'Calibri',
-    border: { pt: 0.5, color: 'CBD5E0' },
-  });
-  s2.addText(`Full Workbook Reference: ${positionsFilename}`, {
-    x: 0.6,
-    y: 6.85,
-    w: 12.1,
-    h: 0.35,
-    fontSize: 10,
-    italic: true,
-    color: '4A5568',
-  });
-
-  // SLIDE 3: Backlinking & Referring Domains
-  const s3 = pptx.addSlide();
-  s3.addText('Backlinking & Referring Domains', {
-    x: 0.6,
-    y: 0.4,
-    w: 12,
-    h: 0.6,
-    fontSize: 24,
-    bold: true,
-    color: '1B365D',
-    fontFace: 'Calibri',
-  });
-  s3.addText(`Progress Analysis: ${payload.backlinks.progressAnalysisText}`, {
-    x: 0.6,
-    y: 1.1,
-    w: 12.1,
-    h: 1.0,
-    fontSize: 12,
-    color: '2D3748',
-    fontFace: 'Calibri',
-  });
-  s3.addShape(pptx.ShapeType.rect, {
-    x: 0.6,
-    y: 2.2,
-    w: 5.8,
-    h: 1.65,
-    fill: { color: 'F0FFF4' },
-    line: { color: 'C6F6D5' },
-  });
-  s3.addText(
-    `New Referring Domains (Top 3 Live):\n${
-      payload.backlinks.topNewReferringDomains.join('\n') || 'None'
-    }`,
-    {
-      x: 0.8,
-      y: 2.35,
-      w: 5.4,
-      h: 1.4,
-      fontSize: 12,
-      bold: true,
-      color: '22543D',
-      fontFace: 'Calibri',
-    }
-  );
-  s3.addShape(pptx.ShapeType.rect, {
-    x: 6.9,
-    y: 2.2,
-    w: 5.8,
-    h: 1.65,
-    fill: { color: 'FFF5F5' },
-    line: { color: 'FED7D7' },
-  });
-  s3.addText(
-    `Lost Referring Domains (2025):\n${
-      payload.backlinks.topLostReferringDomains2025.join('\n') || 'None'
-    }`,
-    {
-      x: 7.1,
-      y: 2.35,
-      w: 5.4,
-      h: 1.4,
-      fontSize: 12,
-      bold: true,
-      color: '742A2A',
-      fontFace: 'Calibri',
-    }
-  );
-  s3.addTable(
-    [
-      [
-        { text: 'Backlinks & Referring Domains', options: { bold: true, color: 'FFFFFF', fill: { color: '1B365D' } } },
-        { text: 'Backlinks', options: { bold: true, color: 'FFFFFF', fill: { color: '1B365D' }, align: 'right' } },
-        { text: 'Referring Domains', options: { bold: true, color: 'FFFFFF', fill: { color: '1B365D' }, align: 'right' } },
-      ],
-      [
-        { text: 'Project Start' },
-        { text: String(payload.backlinks.projectStartBacklinks ?? '—'), options: { align: 'right' } },
-        { text: String(payload.backlinks.projectStartRefDomains ?? '—'), options: { align: 'right' } },
-      ],
-      [
-        { text: 'Project End' },
-        { text: String(payload.backlinks.projectEndBacklinks ?? '—'), options: { align: 'right' } },
-        { text: String(payload.backlinks.projectEndRefDomains), options: { align: 'right' } },
-      ],
-      [
-        { text: 'Gain', options: { bold: true } },
-        { text: String(payload.backlinks.backlinksGain ?? '—'), options: { bold: true, align: 'right' } },
-        { text: String(payload.backlinks.refDomainsGain ?? '—'), options: { bold: true, align: 'right' } },
-      ],
+      {
+        text: 'Ranking',
+        options: {
+          fill: { color: TABLE_HEADER_GRAY },
+          bold: true,
+          color: '111111',
+          fontSize: 11,
+          fontFace: 'Arial',
+          align: 'center',
+          valign: 'middle',
+        },
+      },
+      {
+        text: 'Search Volume',
+        options: {
+          fill: { color: TABLE_HEADER_GRAY },
+          bold: true,
+          color: '111111',
+          fontSize: 11,
+          fontFace: 'Arial',
+          align: 'center',
+          valign: 'middle',
+        },
+      },
     ],
-    {
-      x: 0.6,
-      y: 4.15,
-      w: 7.2,
-      colW: [3.2, 2.0, 2.0],
-      fontSize: 12,
-      fontFace: 'Calibri',
-      border: { pt: 0.5, color: 'CBD5E0' },
-    }
-  );
-  s3.addShape(pptx.ShapeType.rect, {
-    x: 8.1,
-    y: 4.15,
-    w: 4.6,
-    h: 1.75,
-    fill: { color: 'EDF2F7' },
-    line: { color: 'CBD5E0' },
-  });
-  s3.addText(String(payload.backlinks.highAuthorityCount20to100), {
-    x: 8.1,
-    y: 4.35,
-    w: 4.6,
-    h: 0.8,
-    fontSize: 32,
-    bold: true,
-    align: 'center',
-    color: '1B365D',
-  });
-  s3.addText('Referring Domains with Authority Score 20–100', {
-    x: 8.3,
-    y: 5.2,
-    w: 4.2,
-    h: 0.5,
-    fontSize: 11,
-    align: 'center',
-    color: '4A5568',
-  });
-  s3.addText(`Full Workbook Reference: ${refDomainsFilename}`, {
-    x: 0.6,
-    y: 6.85,
-    w: 12.1,
-    h: 0.35,
-    fontSize: 10,
-    italic: true,
-    color: '4A5568',
-  });
+  ];
 
-  // SLIDE 4: AI Visibility Progress (Framed Screenshot/KPIs + How to Read This Report)
-  const s4 = pptx.addSlide();
-  s4.background = { color: 'FFFFFF' };
-
-  // Centered Title Box
-  s4.addShape(pptx.ShapeType.rect, {
-    x: 2.9,
-    y: 0.25,
-    w: 7.5,
-    h: 0.68,
-    fill: { color: 'FFFFFF' },
-    line: { color: '94A3B8', pt: 1 },
-  });
-  s4.addText('AI Visibility Progress', {
-    x: 2.9,
-    y: 0.25,
-    w: 7.5,
-    h: 0.68,
-    fontSize: 26,
-    bold: true,
-    align: 'center',
-    valign: 'middle',
-    color: '4C1D95',
-    fontFace: 'Calibri',
-  });
-
-  // Top-right Slide Number Badge
-  s4.addShape(pptx.ShapeType.ellipse, {
-    x: 12.25,
-    y: 0.28,
-    w: 0.58,
-    h: 0.58,
-    fill: { color: 'F1F5F9' },
-    line: { color: '64748B', pt: 1.2 },
-  });
-  s4.addText('4', {
-    x: 12.25,
-    y: 0.28,
-    w: 0.58,
-    h: 0.58,
-    fontSize: 14,
-    bold: true,
-    align: 'center',
-    valign: 'middle',
-    color: '334155',
-    fontFace: 'Calibri',
-  });
-
-  // Left Panel: Crisp Framed Dashboard Image (or 4 KPI Cards if no image attached)
-  const slide4Img = payload.aiVisibility.slide4Image;
-  if (slide4Img?.dataUrl) {
-    const frameX = 0.35;
-    const frameY = 1.18;
-    const frameW = 8.15;
-    const frameH = 5.82;
-
-    s4.addShape(pptx.ShapeType.roundRect, {
-      x: frameX,
-      y: frameY,
-      w: frameW,
-      h: frameH,
-      rectRadius: 0.06,
-      fill: { color: 'FFFFFF' },
-      line: { color: 'CBD5E1', pt: 1.2 },
-      shadow: {
-        type: 'outer',
-        color: '0F172A',
-        opacity: 0.1,
-        blur: 6,
-        offset: 2,
-        angle: 45,
-      },
-    });
-
-    const maxInnerW = frameW - 0.28;
-    const maxInnerH = frameH - 0.28;
-    const natW = slide4Img.width && slide4Img.width > 0 ? slide4Img.width : 16;
-    const natH = slide4Img.height && slide4Img.height > 0 ? slide4Img.height : 9;
-    const imgRatio = natW / natH;
-    const boxRatio = maxInnerW / maxInnerH;
-
-    const fitW = imgRatio >= boxRatio ? maxInnerW : maxInnerH * imgRatio;
-    const fitH = imgRatio >= boxRatio ? maxInnerW / imgRatio : maxInnerH;
-    const imgX = frameX + (frameW - fitW) / 2;
-    const imgY = frameY + (frameH - fitH) / 2;
-
-    s4.addImage({
-      data: slide4Img.dataUrl,
-      x: imgX,
-      y: imgY,
-      w: fitW,
-      h: fitH,
-      sizing: { type: 'contain', w: fitW, h: fitH },
+  if (topKw.length > 0) {
+    topKw.forEach((kw) => {
+      kwRows.push([
+        {
+          text: kw.keyword,
+          options: { fill: { color: 'FFFFFF' }, color: DARK_TEXT, fontSize: 10.5, fontFace: 'Arial', align: 'left', valign: 'middle' },
+        },
+        {
+          text: String(kw.ranking),
+          options: { fill: { color: 'FFFFFF' }, color: DARK_TEXT, fontSize: 10.5, fontFace: 'Arial', align: 'center', valign: 'middle' },
+        },
+        {
+          text: kw.volume !== null ? kw.volume.toLocaleString() : '—',
+          options: { fill: { color: 'FFFFFF' }, color: DARK_TEXT, fontSize: 10.5, fontFace: 'Arial', align: 'center', valign: 'middle' },
+        },
+      ]);
     });
   } else {
-    const kpis = [
-      { label: 'Visibility Score (Target >30%)', val: `${payload.aiVisibility.visibilityScorePct}%` },
-      {
-        label: 'Brand Sentiment (50 = Neutral)',
-        val:
-          payload.aiVisibility.brandSentimentScore !== null
-            ? `${payload.aiVisibility.brandSentimentScore} / 100`
-            : '—',
-      },
-      { label: 'Brand Mentions (4 Platforms)', val: String(payload.aiVisibility.brandMentions) },
-      { label: 'Pages Cited (Unique URLs)', val: String(payload.aiVisibility.pagesCited) },
-    ];
-    kpis.forEach((kpi, i) => {
-      const col = i % 2;
-      const row = Math.floor(i / 2);
-      const xPos = 0.45 + col * 4.05;
-      const yPos = 1.45 + row * 2.55;
-      s4.addShape(pptx.ShapeType.roundRect, {
-        x: xPos,
-        y: yPos,
-        w: 3.8,
-        h: 2.2,
-        rectRadius: 0.08,
-        fill: { color: 'F8FAFC' },
-        line: { color: 'CBD5E1', pt: 1 },
+    kwRows.push([
+      { text: 'No keyword rows uploaded', options: { fill: { color: 'FFFFFF' }, color: '64748B', fontSize: 10.5, fontFace: 'Arial' } },
+      { text: '—', options: { fill: { color: 'FFFFFF' }, color: '64748B', fontSize: 10.5, fontFace: 'Arial', align: 'center' } },
+      { text: '—', options: { fill: { color: 'FFFFFF' }, color: '64748B', fontSize: 10.5, fontFace: 'Arial', align: 'center' } },
+    ]);
+  }
+
+  s2.addTable(kwRows, {
+    x: 4.97,
+    y: 1.06,
+    w: 4.37,
+    colW: [2.01, 1.05, 1.31],
+    rowH: 0.34,
+    border: { type: 'solid', pt: 0.5, color: BORDER_SUBTLE },
+    margin: [0.04, 0.08, 0.04, 0.08],
+  });
+
+  // =========================================================================
+  // SLIDE 3: Backlinking & Referring Domains
+  // =========================================================================
+  const s3 = pptx.addSlide();
+  addTemplateChrome(s3, 3, { showBottomRightGears: true });
+  addSlideTitle(s3, 'Backlinking & Referring Domains');
+
+  const b = payload.backlinks;
+  const hasBaseline = b.projectStartBacklinks !== null && b.projectEndBacklinks !== null;
+  const gainDelta = b.backlinksGain ?? 0;
+  const gainSign = gainDelta >= 0 ? '' : '-';
+  const gainColor = gainDelta >= 0 ? GREEN_GAIN : 'B91C1C';
+
+  const progressRuns: PptxGenJS.TextProps[] = [
+    { text: 'Progress Analysis: ', options: { bold: true, fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+  ];
+
+  if (hasBaseline) {
+    const startBl = b.projectStartBacklinks!;
+    const endBl = b.projectEndBacklinks!;
+    const rdStart = b.projectStartRefDomains ?? 0;
+    const rdEnd = b.projectEndRefDomains ?? b.topNewReferringDomains.length;
+    const rdGain = b.refDomainsGain ?? rdEnd - rdStart;
+
+    progressRuns.push(
+      { text: 'During the optimization period, total backlinks changed from ', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: `${startBl.toLocaleString()} to ${endBl.toLocaleString()}`, options: { bold: true, fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: ', a net change of ', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: `${Math.abs(gainDelta).toLocaleString()} backlinks`, options: { bold: true, fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: '. Referring domains moved from ', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: `${rdStart.toLocaleString()} to ${rdEnd.toLocaleString()}`, options: { bold: true, fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: `, ${rdGain >= 0 ? 'adding' : 'changing by'} `, options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: `${Math.abs(rdGain).toLocaleString()} domains`, options: { bold: true, fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: '. Of the ', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: `${rdEnd.toLocaleString()}`, options: { bold: true, fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: ' referring domains, ', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: `${b.highAuthorityCount20to100.toLocaleString()}`, options: { bold: true, fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: ' have an Authority Score between ', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: '20 and 100', options: { bold: true, fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: '.', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } }
+    );
+  } else {
+    progressRuns.push(
+      { text: 'Current crawl verified ', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: `${b.projectEndRefDomains.toLocaleString()} qualified referring domains`, options: { bold: true, fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: ' and flagged ', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: `${b.topLostReferringDomains2025.length.toLocaleString()} lost/flagged domains`, options: { bold: true, fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: '. Of the verified referring domains, ', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: `${b.highAuthorityCount20to100.toLocaleString()}`, options: { bold: true, fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: ' have an Authority Score between ', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: '20 and 100', options: { bold: true, fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } },
+      { text: '.', options: { fontSize: 12, color: DARK_TEXT, fontFace: 'Arial' } }
+    );
+  }
+
+  s3.addText(progressRuns, {
+    x: 0.5,
+    y: 1.17,
+    w: 5.5,
+    h: 1.5,
+    valign: 'top',
+    margin: 0,
+  });
+
+  // Column 1: New Referring Domains
+  const newListRuns: PptxGenJS.TextProps[] = [
+    {
+      text: 'New Referring Domains:',
+      options: { bold: true, fontSize: 13, color: PURPLE_PRIMARY, fontFace: 'Arial', breakLine: true, paraSpaceAfter: 6 },
+    },
+  ];
+  const topNew = b.topNewReferringDomains.slice(0, 4);
+  if (topNew.length > 0) {
+    topNew.forEach((d) => {
+      newListRuns.push({
+        text: d,
+        options: { fontSize: 12.5, color: BODY_GRAY, fontFace: 'Arial', breakLine: true, paraSpaceAfter: 3 },
       });
-      s4.addText(kpi.val, {
-        x: xPos,
-        y: yPos + 0.35,
-        w: 3.8,
-        h: 0.85,
+    });
+  } else {
+    newListRuns.push({
+      text: 'None identified',
+      options: { fontSize: 12.5, color: BODY_GRAY, fontFace: 'Arial', italic: true },
+    });
+  }
+  s3.addText(newListRuns, { x: 0.31, y: 3.03, w: 3.06, h: 1.64, valign: 'top', margin: 0 });
+
+  // Column 2: Lost Referring Domains
+  const lostListRuns: PptxGenJS.TextProps[] = [
+    {
+      text: 'Lost Referring Domains:',
+      options: { bold: true, fontSize: 13, color: PURPLE_PRIMARY, fontFace: 'Arial', breakLine: true, paraSpaceAfter: 6 },
+    },
+  ];
+  const topLost = b.topLostReferringDomains2025.slice(0, 4);
+  if (topLost.length > 0) {
+    topLost.forEach((d) => {
+      lostListRuns.push({
+        text: d,
+        options: { fontSize: 12.5, color: BODY_GRAY, fontFace: 'Arial', breakLine: true, paraSpaceAfter: 3 },
+      });
+    });
+  } else {
+    lostListRuns.push({
+      text: 'None identified',
+      options: { fontSize: 12.5, color: BODY_GRAY, fontFace: 'Arial', italic: true },
+    });
+  }
+  s3.addText(lostListRuns, { x: 3.36, y: 3.03, w: 2.62, h: 1.5, valign: 'top', margin: 0 });
+
+  // Column 3: Backlinks Gained/Lost
+  s3.addText('Backlinks Gained/Lost:', {
+    x: 6.2,
+    y: 3.03,
+    w: 2.8,
+    h: 0.32,
+    bold: true,
+    fontSize: 13,
+    color: PURPLE_PRIMARY,
+    fontFace: 'Arial',
+    margin: 0,
+  });
+
+  const statRows: Array<{ label: string; value: string; bold?: boolean; color?: string }> = [
+    {
+      label: 'Project Start:',
+      value: b.projectStartBacklinks !== null ? b.projectStartBacklinks.toLocaleString() : '—',
+    },
+    {
+      label: 'Project End:',
+      value: b.projectEndBacklinks !== null ? b.projectEndBacklinks.toLocaleString() : '—',
+    },
+    {
+      label: 'Gain:',
+      value:
+        b.backlinksGain !== null
+          ? `${gainSign}${Math.abs(b.backlinksGain).toLocaleString()}`
+          : '—',
+      bold: true,
+      color: b.backlinksGain !== null ? gainColor : BODY_GRAY,
+    },
+  ];
+  statRows.forEach((row, idx) => {
+    const ry = 3.38 + idx * 0.28;
+    s3.addText(row.label, {
+      x: 6.2,
+      y: ry,
+      w: 1.4,
+      h: 0.26,
+      fontSize: 12.5,
+      bold: Boolean(row.bold),
+      color: row.color ?? BODY_GRAY,
+      fontFace: 'Arial',
+      margin: 0,
+    });
+    s3.addText(row.value, {
+      x: 7.65,
+      y: ry,
+      w: 1.1,
+      h: 0.26,
+      fontSize: 12.5,
+      bold: Boolean(row.bold),
+      color: row.color ?? BODY_GRAY,
+      fontFace: 'Arial',
+      align: 'right',
+      margin: 0,
+    });
+  });
+
+  s3.addText(
+    [
+      { text: 'Full list of New and Lost ', options: { fontSize: 12.5, color: BODY_GRAY, fontFace: 'Arial' } },
+      { text: 'referring domains', options: { fontSize: 12.5, color: TEAL_LINK, underline: { style: 'sng' }, fontFace: 'Arial' } },
+      { text: ` (${refDomainsFilename}).`, options: { fontSize: 10.5, color: '64748B', fontFace: 'Arial' } },
+    ],
+    { x: 0.46, y: 4.65, w: 6.9, h: 0.4, margin: 0 }
+  );
+
+  // =========================================================================
+  // SLIDE 4: AI Visibility Progress — Overview / Uploaded Snapshot + Right Guide
+  // =========================================================================
+  const s4 = pptx.addSlide();
+  addTemplateChrome(s4, 4, { showBottomRightGears: false });
+  addSlideTitle(s4, 'AI Visibility Progress', { x: 2.31, w: 4.5 });
+
+  const s4Img = payload.aiVisibility.slide4Image;
+  if (s4Img?.dataUrl) {
+    // Crisp framed canvas around the uploaded PDF/screenshot dashboard image
+    s4.addShape('roundRect', {
+      x: 0.17,
+      y: 1.1,
+      w: 6.31,
+      h: 4.05,
+      rectRadius: 0.08,
+      fill: { color: 'FFFFFF' },
+      line: { color: 'CBD5E1', width: 1.0 },
+    });
+    const placed = formatContainedPlacement(0.25, 1.18, 6.15, 3.89, s4Img.width, s4Img.height);
+    s4.addImage({
+      data: s4Img.dataUrl,
+      x: placed.x,
+      y: placed.y,
+      w: placed.w,
+      h: placed.h,
+    });
+  } else {
+    // Fallback structured 4 KPI Cards mirroring the Semrush AI Visibility Overview screenshot
+    const ai = payload.aiVisibility;
+    const scoreMeets = ai.visibilityScorePct >= 30;
+    const sentimentVal = ai.brandSentimentScore;
+    const sentimentTag =
+      sentimentVal === null ? '—' : sentimentVal >= 58 ? 'Positive' : sentimentVal >= 45 ? 'Factual' : 'Needs Review';
+
+    const kpis: Array<{ title: string; value: string; badge: string; badgeColor: string; sub: string }> = [
+      {
+        title: 'AI Visibility',
+        value: `${ai.visibilityScorePct.toFixed(1)}%`,
+        badge: scoreMeets ? 'Target >30% Met' : 'Target >30%',
+        badgeColor: scoreMeets ? '15803D' : 'B45309',
+        sub: `${ai.brandMentions.toLocaleString()} total AI mentions`,
+      },
+      {
+        title: 'Brand Reputation',
+        value: sentimentVal !== null ? `${Math.round(sentimentVal)}` : '—',
+        badge: sentimentTag,
+        badgeColor: sentimentVal !== null && sentimentVal >= 50 ? '15803D' : '475569',
+        sub: '50 = Neutral Factual Baseline',
+      },
+      {
+        title: 'Brand Mentions',
+        value: ai.brandMentions.toLocaleString(),
+        badge: 'Across LLMs',
+        badgeColor: PURPLE_PRIMARY,
+        sub: 'ChatGPT • Gemini • AI Mode',
+      },
+      {
+        title: 'Pages Cited',
+        value: ai.pagesCited.toLocaleString(),
+        badge: 'Cited URLs',
+        badgeColor: '0369A1',
+        sub: 'Source URLs grounding AI answers',
+      },
+    ];
+
+    kpis.forEach((k, idx) => {
+      const cx = idx % 2 === 0 ? 0.22 : 3.36;
+      const cy = idx < 2 ? 1.25 : 3.18;
+      s4.addShape('roundRect', {
+        x: cx,
+        y: cy,
+        w: 2.98,
+        h: 1.72,
+        rectRadius: 0.1,
+        fill: { color: 'FFFFFF' },
+        line: { color: 'E2E8F0', width: 1 },
+      });
+      s4.addText(k.title, {
+        x: cx + 0.18,
+        y: cy + 0.14,
+        w: 2.6,
+        h: 0.25,
+        fontSize: 10.5,
+        bold: true,
+        color: '475569',
+        fontFace: 'Arial',
+        margin: 0,
+      });
+      s4.addText(k.value, {
+        x: cx + 0.18,
+        y: cy + 0.44,
+        w: 1.4,
+        h: 0.62,
         fontSize: 28,
         bold: true,
-        align: 'center',
-        color: '1B365D',
-        fontFace: 'Calibri',
+        color: '0F172A',
+        fontFace: 'Arial',
+        margin: 0,
       });
-      s4.addText(kpi.label, {
-        x: xPos + 0.15,
-        y: yPos + 1.3,
-        w: 3.5,
-        h: 0.65,
-        fontSize: 11,
-        align: 'center',
-        color: '475569',
-        fontFace: 'Calibri',
+      s4.addText(k.badge, {
+        x: cx + 1.55,
+        y: cy + 0.58,
+        w: 1.28,
+        h: 0.28,
+        fontSize: 8.5,
+        bold: true,
+        color: k.badgeColor,
+        fontFace: 'Arial',
+        align: 'right',
+        margin: 0,
+      });
+      s4.addText(k.sub, {
+        x: cx + 0.18,
+        y: cy + 1.24,
+        w: 2.62,
+        h: 0.3,
+        fontSize: 9,
+        color: '64748B',
+        fontFace: 'Arial',
+        margin: 0,
       });
     });
   }
 
-  // Right Panel: Rounded Purple-Bordered "How to Read This Report:" Box
-  s4.addShape(pptx.ShapeType.roundRect, {
-    x: 8.72,
-    y: 1.12,
-    w: 4.26,
-    h: 5.95,
+  // Right purple-bordered "How to Read This Report:" box (verbatim Slide 4 copy)
+  s4.addShape('roundRect', {
+    x: 6.64,
+    y: 0.88,
+    w: 3.23,
+    h: 4.36,
     rectRadius: 0.12,
     fill: { color: 'FFFFFF' },
-    line: { color: '4C1D95', pt: 1.8 },
+    line: { color: PURPLE_BORDER, width: 1.5 },
   });
+
   s4.addText(
     [
+      { text: 'How to Read This Report:', options: { bold: true, fontSize: 8, color: DARK_TEXT, fontFace: 'Arial', breakLine: true, paraSpaceAfter: 4 } },
+      { text: 'VISIBILITY SCORE: ', options: { bold: true, fontSize: 6.5, color: '000000', fontFace: 'Arial' } },
       {
-        text: 'How to Read This Report:\n\n',
-        options: { bold: true, underline: { style: 'sng' }, fontSize: 10.5, color: '0F172A' },
-      },
-      { text: 'VISIBILITY SCORE: ', options: { bold: true, fontSize: 8.2, color: '0F172A' } },
-      {
-        text: 'Every week we monitor each AI using 20 queries. While there are literally an infinite number of queries that can be monitored, we have selected a sampling to represent typical questions guests may ask, such as: "What are the best hotels around [location name]?" or "What hotels give me easy access to [location name]?" This list is fixed and cannot be modified at this time. ',
-        options: { fontSize: 8.2, color: '1E293B' },
+        text: 'Every week we monitor each AI using 20 queries.  While there are literally an infinite number of queries that can be monitored, we have selected a sampling to represent typical questions guests may ask, such as: "What are the best hotels around [location name]?" or "What hotels give me easy access to [location name]?"  This list is fixed and cannot be modified at this time.  ',
+        options: { fontSize: 6.5, color: '000000', fontFace: 'Arial' },
       },
       {
-        text: 'There is no established KPI target for AI visibility. For the time being, we are using the historical SEO ranking success rate of >30% as our target. But the higher the number, the better.\n\n',
-        options: { bold: true, italic: true, fontSize: 8.2, color: 'B91C1C' },
+        text: 'There is no established KPI target for AI visibility.  For the time being, we are using the historical SEO ranking success rate of >30% as our target.  But the higher the number, the better.',
+        options: { bold: true, italic: true, fontSize: 6.5, color: 'FF0000', fontFace: 'Arial', breakLine: true, paraSpaceAfter: 5 },
       },
-      { text: 'BRAND SENTIMENT: ', options: { bold: true, fontSize: 8.2, color: '0F172A' } },
+      { text: 'BRAND SENTIMENT: ', options: { bold: true, fontSize: 6.5, color: '000000', fontFace: 'Arial' } },
       {
-        text: 'We monitor the positive/neutral/negative connotations of the AI responses we receive that mention your property. The farther from 50 you get indicates the AI is using more negative references to you than neutral or positive. The closer to 50 indicates mostly factual references. The farther above 50 indicates mostly positive references.\n\n',
-        options: { fontSize: 8.2, color: '1E293B' },
+        text: 'We monitor the positive/neutral/negative connotations of the AI responses we receive that mention your property.  The farther from 50 you get indicates the AI is using more negative references to you than neutral or positive - e.g. "many people note the hotel is too far from [xyz]".  The closer to 50 indicates the AI is using mostly factual references to you in its answers - e.g. "the hotel is 2 blocks from [xyz] and offers free parking."  The farther above 50 indicates mostly positive references to you in its answers - e.g., "the hotel offers the best views of [xyz]."',
+        options: { fontSize: 6.5, color: '000000', fontFace: 'Arial', breakLine: true, paraSpaceAfter: 5 },
       },
-      { text: 'BRAND MENTIONS: ', options: { bold: true, fontSize: 8.2, color: '0F172A' } },
+      { text: 'BRAND MENTIONS: ', options: { bold: true, fontSize: 6.5, color: '000000', fontFace: 'Arial' } },
       {
-        text: 'This number does NOT correlate to the "Visibility Score". This number simply adds up the total number of times your property was mentioned across the 4 platforms we monitor. The higher the number the better.\n\n',
-        options: { fontSize: 8.2, color: '1E293B' },
+        text: 'This number does NOT correlate to the "Visibility Score".  This number simply adds up the total number of times your property was mentioned across the 4 platforms we monitor.  The higher the number the better.',
+        options: { fontSize: 6.5, color: '000000', fontFace: 'Arial', breakLine: true, paraSpaceAfter: 5 },
       },
-      { text: 'PAGES CITED: ', options: { bold: true, fontSize: 8.2, color: '0F172A' } },
+      { text: 'PAGES CITED: ', options: { bold: true, fontSize: 6.5, color: '000000', fontFace: 'Arial' } },
       {
-        text: 'This tells us the total number of URLs the AIs are using to base their answers. Reference the "Top 10 Cited Domains" box on the next page to see domains like tripadvisor, reddit, Expedia, and Brand.com.',
-        options: { fontSize: 8.2, color: '1E293B' },
+        text: 'This tells us the total number of URLs the AIs are using to base their answers.  To see a breakout of these pages, you can reference the "Top 10 Cited Domains" box on the next page.  You will see domains like "tripadvisor", "reddit", "Expedia", and various Brand.com domains.  This helps us determine what information we can enhance to make answers better and boost your visibility.',
+        options: { fontSize: 6.5, color: '000000', fontFace: 'Arial' },
       },
     ],
     {
-      x: 8.88,
-      y: 1.24,
-      w: 3.94,
-      h: 5.72,
+      x: 6.72,
+      y: 0.94,
+      w: 3.07,
+      h: 4.24,
       valign: 'top',
-      fontFace: 'Calibri',
+      margin: 0,
     }
   );
 
-  // Bottom Purple Accent Bar
-  s4.addShape(pptx.ShapeType.rect, {
-    x: 0,
-    y: 7.22,
-    w: 13.333,
-    h: 0.28,
-    fill: { color: '4C1D95' },
-    line: { color: '4C1D95' },
-  });
-
-  // SLIDE 5: Share of Voice & Top 10 Cited Domains
+  // =========================================================================
+  // SLIDE 5: AI Visibility Progress — Share of Voice & Top 10 Cited Domains
+  // =========================================================================
   const s5 = pptx.addSlide();
-  s5.addText('AI Visibility Progress — Share of Voice & Top Cited Domains', {
-    x: 0.6,
-    y: 0.4,
-    w: 12,
-    h: 0.6,
-    fontSize: 22,
-    bold: true,
-    color: '1B365D',
-    fontFace: 'Calibri',
+  addTemplateChrome(s5, 5, { showBottomRightGears: false });
+  addSlideTitle(s5, 'AI Visibility Progress', { x: 2.31, w: 4.5 });
+
+  // Left card: Share of Voice
+  s5.addShape('roundRect', {
+    x: 0.17,
+    y: 1.25,
+    w: 3.1,
+    h: 3.7,
+    rectRadius: 0.08,
+    fill: { color: 'FFFFFF' },
+    line: { color: 'E2E8F0', width: 1 },
   });
-  s5.addTable(
+  s5.addText('Share of Voice', {
+    x: 0.29,
+    y: 1.35,
+    w: 2.86,
+    h: 0.3,
+    fontSize: 11,
+    bold: true,
+    color: '1E293B',
+    fontFace: 'Arial',
+    margin: 0,
+  });
+
+  const sovList = payload.aiVisibility.shareOfVoice.slice(0, 8);
+  const sovRows: PptxGenJS.TableRow[] = [
     [
-      [
-        { text: 'Property / Competitor', options: { bold: true, color: 'FFFFFF', fill: { color: '1B365D' } } },
-        { text: 'Share of Voice %', options: { bold: true, color: 'FFFFFF', fill: { color: '1B365D' }, align: 'right' } },
-      ],
-      ...(payload.aiVisibility.shareOfVoice.length > 0
-        ? payload.aiVisibility.shareOfVoice.map((c) => [
-            {
-              text: c.hotelName,
-              options: { bold: c.isClient, fill: { color: c.isClient ? 'EBF8FF' : 'FFFFFF' } },
-            },
-            {
-              text: `${c.sovPct.toFixed(1)}%`,
-              options: {
-                bold: c.isClient,
-                align: 'right' as const,
-                fill: { color: c.isClient ? 'EBF8FF' : 'FFFFFF' },
-              },
-            },
-          ])
-        : [[{ text: 'No competitor SOV data provided' }, { text: '—', options: { align: 'right' as const } }]]),
+      { text: 'BRAND', options: { fill: { color: TABLE_HEADER_GRAY }, bold: true, fontSize: 8.5, color: '1E293B', fontFace: 'Arial' } },
+      { text: 'SHARE', options: { fill: { color: TABLE_HEADER_GRAY }, bold: true, fontSize: 8.5, color: '1E293B', fontFace: 'Arial', align: 'right' } },
+    ],
+  ];
+  if (sovList.length > 0) {
+    sovList.forEach((item) => {
+      const rowFill = item.isClient ? 'F3E8FF' : 'FFFFFF';
+      const rowColor = item.isClient ? PURPLE_PRIMARY : DARK_TEXT;
+      sovRows.push([
+        {
+          text: item.hotelName,
+          options: { fill: { color: rowFill }, bold: item.isClient, fontSize: 8.5, color: rowColor, fontFace: 'Arial' },
+        },
+        {
+          text: `${item.sovPct.toFixed(1)}%`,
+          options: { fill: { color: rowFill }, bold: true, fontSize: 8.5, color: rowColor, fontFace: 'Arial', align: 'right' },
+        },
+      ]);
+    });
+  } else {
+    sovRows.push([
+      { text: 'No competitor Share of Voice uploaded', options: { fill: { color: 'FFFFFF' }, fontSize: 8.5, color: '64748B', fontFace: 'Arial' } },
+      { text: '—', options: { fill: { color: 'FFFFFF' }, fontSize: 8.5, color: '64748B', fontFace: 'Arial', align: 'right' } },
+    ]);
+  }
+  s5.addTable(sovRows, {
+    x: 0.27,
+    y: 1.7,
+    w: 2.9,
+    colW: [2.15, 0.75],
+    rowH: 0.34,
+    border: { type: 'solid', pt: 0.5, color: BORDER_SUBTLE },
+    margin: [0.03, 0.06, 0.03, 0.06],
+  });
+
+  // Middle card: Top 10 Cited Domains
+  s5.addShape('roundRect', {
+    x: 3.39,
+    y: 1.25,
+    w: 3.13,
+    h: 3.7,
+    rectRadius: 0.08,
+    fill: { color: 'FFFFFF' },
+    line: { color: 'E2E8F0', width: 1 },
+  });
+  s5.addText('Top 10 Cited Domains', {
+    x: 3.51,
+    y: 1.35,
+    w: 2.89,
+    h: 0.3,
+    fontSize: 11,
+    bold: true,
+    color: '1E293B',
+    fontFace: 'Arial',
+    margin: 0,
+  });
+
+  const citedList = payload.aiVisibility.top10CitedDomains.slice(0, 10);
+  const citedRows: PptxGenJS.TableRow[] = [
+    [
+      { text: 'DOMAIN', options: { fill: { color: TABLE_HEADER_GRAY }, bold: true, fontSize: 8.5, color: '1E293B', fontFace: 'Arial' } },
+      { text: 'CITATIONS', options: { fill: { color: TABLE_HEADER_GRAY }, bold: true, fontSize: 8.5, color: '1E293B', fontFace: 'Arial', align: 'right' } },
+    ],
+  ];
+  if (citedList.length > 0) {
+    citedList.forEach((c) => {
+      citedRows.push([
+        { text: c.domain, options: { fill: { color: 'FFFFFF' }, fontSize: 8.2, color: DARK_TEXT, fontFace: 'Arial' } },
+        { text: c.citations.toLocaleString(), options: { fill: { color: 'FFFFFF' }, bold: true, fontSize: 8.2, color: DARK_TEXT, fontFace: 'Arial', align: 'right' } },
+      ]);
+    });
+  } else {
+    citedRows.push([
+      { text: 'No cited domains uploaded', options: { fill: { color: 'FFFFFF' }, fontSize: 8.5, color: '64748B', fontFace: 'Arial' } },
+      { text: '—', options: { fill: { color: 'FFFFFF' }, fontSize: 8.5, color: '64748B', fontFace: 'Arial', align: 'right' } },
+    ]);
+  }
+  s5.addTable(citedRows, {
+    x: 3.49,
+    y: 1.7,
+    w: 2.93,
+    colW: [2.13, 0.8],
+    rowH: 0.28,
+    border: { type: 'solid', pt: 0.5, color: BORDER_SUBTLE },
+    margin: [0.02, 0.06, 0.02, 0.06],
+  });
+
+  // Right purple-bordered "How to Read This Report:" box (verbatim Slide 5 copy)
+  s5.addShape('roundRect', {
+    x: 6.68,
+    y: 0.72,
+    w: 3.23,
+    h: 4.57,
+    rectRadius: 0.12,
+    fill: { color: 'FFFFFF' },
+    line: { color: PURPLE_BORDER, width: 1.5 },
+  });
+
+  s5.addText(
+    [
+      { text: 'How to Read This Report:', options: { bold: true, fontSize: 11.5, color: DARK_TEXT, fontFace: 'Arial', breakLine: true, paraSpaceAfter: 6 } },
+      { text: 'Share of Voice:  ', options: { bold: true, fontSize: 10, color: '000000', fontFace: 'Arial' } },
+      {
+        text: 'To put your visibility score in perspective to your competitors, we take all of the mentions we find for you and all of your competitors to get "100". Your mentions and their mentions are then displayed as a % of this whole to see how you compare to each other. If your Visibility Score is low, by example, but your SOV is high, it means you are still capturing more results than your comp set. Like the other metrics, no established benchmark exists yet.  But the higher the number, the better.',
+        options: { fontSize: 10, color: '000000', fontFace: 'Arial', breakLine: true, paraSpaceAfter: 8 },
+      },
+      { text: 'Top 10 Cited Domains:  ', options: { bold: true, fontSize: 10, color: '000000', fontFace: 'Arial' } },
+      {
+        text: 'Of all of the answers AI is giving about you or your comp set, these are the domains it is citing as the source data for how it made its decisions.  This is useful in ongoing strategies to see what sites should gain more of your attention for content or reviews.',
+        options: { fontSize: 10, color: '000000', fontFace: 'Arial' },
+      },
     ],
     {
-      x: 0.6,
-      y: 1.3,
-      w: 6.2,
-      colW: [4.3, 1.9],
-      fontSize: 11,
-      border: { pt: 0.5, color: 'CBD5E0' },
-    }
-  );
-  s5.addTable(
-    [
-      [
-        { text: 'Top 10 Cited Domains', options: { bold: true, color: 'FFFFFF', fill: { color: '2C5282' } } },
-        { text: 'Citations', options: { bold: true, color: 'FFFFFF', fill: { color: '2C5282' }, align: 'right' } },
-      ],
-      ...(payload.aiVisibility.top10CitedDomains.length > 0
-        ? payload.aiVisibility.top10CitedDomains.slice(0, 10).map((d) => [
-            { text: d.domain },
-            { text: String(d.citations), options: { align: 'right' as const } },
-          ])
-        : [[{ text: 'No cited domains extracted yet' }, { text: '—', options: { align: 'right' as const } }]]),
-    ],
-    {
-      x: 7.1,
-      y: 1.3,
-      w: 5.6,
-      colW: [4.0, 1.6],
-      fontSize: 11,
-      border: { pt: 0.5, color: 'CBD5E0' },
+      x: 6.76,
+      y: 0.8,
+      w: 3.07,
+      h: 4.4,
+      valign: 'top',
+      margin: 0,
     }
   );
 
-  // SLIDE 6: Topic-Level AI Visibility
+  // =========================================================================
+  // SLIDE 6: AI Visibility Progress — Topic Performance & Visibility Score
+  // =========================================================================
   const s6 = pptx.addSlide();
-  s6.addText('AI Visibility Progress — Topic Visibility Breakdown', {
-    x: 0.6,
-    y: 0.4,
-    w: 12,
-    h: 0.6,
-    fontSize: 22,
-    bold: true,
-    color: '1B365D',
-    fontFace: 'Calibri',
+  addTemplateChrome(s6, 6, { showBottomRightGears: false });
+  addSlideTitle(s6, 'AI Visibility Progress', { x: 2.31, w: 4.5 });
+
+  // Left card: Topics & Visibility Score
+  s6.addShape('roundRect', {
+    x: 0.17,
+    y: 1.25,
+    w: 6.35,
+    h: 3.7,
+    rectRadius: 0.08,
+    fill: { color: 'FFFFFF' },
+    line: { color: 'E2E8F0', width: 1 },
   });
-  s6.addTable(
+  s6.addText('Topic Visibility Performance', {
+    x: 0.31,
+    y: 1.36,
+    w: 6.0,
+    h: 0.3,
+    fontSize: 11.5,
+    bold: true,
+    color: '1E293B',
+    fontFace: 'Arial',
+    margin: 0,
+  });
+
+  const topicList = payload.aiVisibility.topicScores.slice(0, 10);
+  const topicRows: PptxGenJS.TableRow[] = [
     [
-      [
-        { text: 'Guest Search Topic', options: { bold: true, color: 'FFFFFF', fill: { color: '1B365D' } } },
-        { text: 'Visibility Score (Target >30%)', options: { bold: true, color: 'FFFFFF', fill: { color: '1B365D' }, align: 'right' } },
-      ],
-      ...(payload.aiVisibility.topicScores.length > 0
-        ? payload.aiVisibility.topicScores.map((t, idx) => [
-            { text: t.topic, options: { fill: { color: idx % 2 === 1 ? 'F7FAFC' : 'FFFFFF' } } },
-            {
-              text: `${t.visibilityPct}%`,
-              options: {
-                align: 'right' as const,
-                bold: t.visibilityPct >= 30,
-                color: t.visibilityPct >= 30 ? '22543D' : '2D3748',
-                fill: { color: idx % 2 === 1 ? 'F7FAFC' : 'FFFFFF' },
-              },
-            },
-          ])
-        : [[{ text: 'No topic visibility breakdown extracted yet' }, { text: '—', options: { align: 'right' as const } }]]),
+      { text: 'Topic / Guest Query Theme', options: { fill: { color: TABLE_HEADER_GRAY }, bold: true, fontSize: 9.5, color: '111111', fontFace: 'Arial' } },
+      { text: 'Visibility Score', options: { fill: { color: TABLE_HEADER_GRAY }, bold: true, fontSize: 9.5, color: '111111', fontFace: 'Arial', align: 'center' } },
+      { text: 'Target (>30%)', options: { fill: { color: TABLE_HEADER_GRAY }, bold: true, fontSize: 9.5, color: '111111', fontFace: 'Arial', align: 'center' } },
+    ],
+  ];
+
+  if (topicList.length > 0) {
+    topicList.forEach((t) => {
+      const meets = t.visibilityPct >= 30;
+      topicRows.push([
+        { text: t.topic, options: { fill: { color: 'FFFFFF' }, fontSize: 9.2, color: DARK_TEXT, fontFace: 'Arial' } },
+        {
+          text: `${t.visibilityPct.toFixed(1)}%`,
+          options: { fill: { color: 'FFFFFF' }, bold: true, fontSize: 9.2, color: meets ? '15803D' : PURPLE_PRIMARY, fontFace: 'Arial', align: 'center' },
+        },
+        {
+          text: meets ? 'Meets Target' : 'Below 30%',
+          options: { fill: { color: meets ? 'DCFCE7' : 'FEF2F2' }, bold: true, fontSize: 8.5, color: meets ? '15803D' : 'B91C1C', fontFace: 'Arial', align: 'center' },
+        },
+      ]);
+    });
+  } else {
+    topicRows.push([
+      { text: 'No topic visibility rows uploaded', options: { fill: { color: 'FFFFFF' }, fontSize: 9.2, color: '64748B', fontFace: 'Arial' } },
+      { text: '—', options: { fill: { color: 'FFFFFF' }, fontSize: 9.2, color: '64748B', fontFace: 'Arial', align: 'center' } },
+      { text: '—', options: { fill: { color: 'FFFFFF' }, fontSize: 9.2, color: '64748B', fontFace: 'Arial', align: 'center' } },
+    ]);
+  }
+
+  s6.addTable(topicRows, {
+    x: 0.31,
+    y: 1.72,
+    w: 6.07,
+    colW: [3.62, 1.25, 1.2],
+    rowH: 0.29,
+    border: { type: 'solid', pt: 0.5, color: BORDER_SUBTLE },
+    margin: [0.03, 0.08, 0.03, 0.08],
+  });
+
+  // Right purple-bordered "How to Read This Report:" box (verbatim Slide 6 copy)
+  s6.addShape('roundRect', {
+    x: 6.68,
+    y: 0.72,
+    w: 3.23,
+    h: 4.57,
+    rectRadius: 0.12,
+    fill: { color: 'FFFFFF' },
+    line: { color: PURPLE_BORDER, width: 1.5 },
+  });
+
+  s6.addText(
+    [
+      { text: 'How to Read This Report:', options: { bold: true, fontSize: 11.5, color: DARK_TEXT, fontFace: 'Arial', breakLine: true, paraSpaceAfter: 6 } },
+      { text: 'Topic:  ', options: { bold: true, fontSize: 10.5, color: '000000', fontFace: 'Arial' } },
+      {
+        text: 'We monitor various prompts as an average guest might ask as they are researching your market for hotels.  While it is not possible to monitor every possible prompt a guest may ask, these are intended to represent typical prompts that an average guest may use.  This gives us a basic understanding of how visible your property is in the key areas we monitor.',
+        options: { fontSize: 10.5, color: '000000', fontFace: 'Arial', breakLine: true, paraSpaceAfter: 10 },
+      },
+      { text: 'Visibility Score:  ', options: { bold: true, fontSize: 10.5, color: '000000', fontFace: 'Arial' } },
+      {
+        text: 'Same as the overall score, this is intended to show your estimated visibility for any given topic.  ',
+        options: { fontSize: 10.5, color: '000000', fontFace: 'Arial' },
+      },
+      {
+        text: 'There is no established KPI target for AI visibility.  For the time being, we are using the historical SEO ranking success rate of >30% as our target.  But the higher the number, the better.',
+        options: { bold: true, italic: true, fontSize: 10.5, color: '000000', fontFace: 'Arial' },
+      },
     ],
     {
-      x: 0.6,
-      y: 1.3,
-      w: 12.1,
-      colW: [8.6, 3.5],
-      fontSize: 12,
-      border: { pt: 0.5, color: 'CBD5E0' },
+      x: 6.76,
+      y: 0.96,
+      w: 3.07,
+      h: 4.18,
+      valign: 'top',
+      margin: 0,
     }
   );
 
   const out = await pptx.write({ outputType: 'nodebuffer' });
-  return Buffer.from(out as ArrayBuffer);
+  return Buffer.from(out as Uint8Array);
 }
