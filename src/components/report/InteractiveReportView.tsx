@@ -1,7 +1,13 @@
 'use client';
 
 import React, { useState } from 'react';
+import { motion } from 'framer-motion';
 import { Download, Printer, ExternalLink, CheckCircle2, AlertTriangle } from 'lucide-react';
+import {
+  AnimatedNumber,
+  FadeInUp,
+  SpotlightCard,
+} from '@/components/motion/MotionPrimitives';
 import type { SnapshotTrendSummary } from '@/db/snapshots';
 import {
   classifyHospitalityUrl,
@@ -156,7 +162,7 @@ export function InteractiveReportView({
             type="button"
             onClick={handleDownloadPptx}
             disabled={downloading}
-            className="inline-flex items-center gap-2 rounded-xl bg-brand px-5 py-2.5 font-display text-xs font-bold text-slate-900 shadow-glow transition hover:bg-brand-light disabled:opacity-60"
+            className="shimmer-cta inline-flex items-center gap-2 rounded-xl bg-brand px-5 py-2.5 font-display text-xs font-bold text-slate-900 shadow-glow transition hover:bg-brand-light disabled:opacity-60"
           >
             <Download className="h-4 w-4" />
             {downloading ? 'Generating Deck...' : 'Download .pptx'}
@@ -172,102 +178,119 @@ export function InteractiveReportView({
 
       {/* Month-over-Month Historical Trend Strip */}
       {trends && trends.history.length > 0 && (
-        <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-card md:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-            <div>
-              <p className="font-display text-[11px] font-bold uppercase tracking-wider text-[#4E2D82]">
-                Historical Snapshot Comparison
-              </p>
-              <h2 className="font-display text-base font-bold text-slate-900">
-                Month-over-Month Performance Trends
-              </h2>
-            </div>
-            <span className="rounded-full bg-slate-100 px-3 py-1 text-[11px] font-semibold text-slate-600">
-              {trends.previousDate
-                ? `${trends.previousDate} → ${trends.latestDate}`
-                : `Latest snapshot: ${trends.latestDate}`}
-            </span>
-          </div>
-
-          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  Visibility Score
-                </span>
-                <DeltaBadge delta={trends.visibilityScore.delta} suffix="%" />
+        <FadeInUp>
+          <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-card md:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <p className="font-display text-[11px] font-bold uppercase tracking-wider text-[#4E2D82]">
+                  Historical Snapshot Comparison
+                </p>
+                <h2 className="font-display text-base font-bold text-slate-900">
+                  Month-over-Month Performance Trends
+                </h2>
               </div>
-              <p className="mt-1.5 font-display text-2xl font-extrabold text-slate-900">
-                {payload.aiVisibility.visibilityScorePct}%
-              </p>
-              <div className="mt-2">
-                <TrendSparkline
-                  values={trends.history.map((h) => h.visibilityScorePct)}
-                  color="#4E2D82"
-                  baseline={30}
-                />
-              </div>
+              <span className="rounded-full bg-slate-100 px-3 py-1 text-[11px] font-semibold text-slate-600">
+                {trends.previousDate
+                  ? `${trends.previousDate} → ${trends.latestDate}`
+                  : `Latest snapshot: ${trends.latestDate}`}
+              </span>
             </div>
 
-            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  Share of Voice
-                </span>
-                <DeltaBadge delta={trends.shareOfVoice.delta} suffix="%" />
-              </div>
-              <p className="mt-1.5 font-display text-2xl font-extrabold text-slate-900">
-                {clientSovEntry ? `${clientSovEntry.sovPct.toFixed(1)}%` : '—'}
-              </p>
-              <div className="mt-2">
-                <TrendSparkline
-                  values={trends.history.map((h) => h.shareOfVoicePct)}
-                  color="#0D9488"
-                />
-              </div>
-            </div>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <SpotlightCard className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    Visibility Score
+                  </span>
+                  <DeltaBadge delta={trends.visibilityScore.delta} suffix="%" />
+                </div>
+                <p className="mt-1.5 font-display text-2xl font-extrabold text-slate-900">
+                  <AnimatedNumber value={payload.aiVisibility.visibilityScorePct} decimals={1} suffix="%" />
+                </p>
+                <div className="mt-2">
+                  <TrendSparkline
+                    values={trends.history.map((h) => h.visibilityScorePct)}
+                    color="#4E2D82"
+                    baseline={30}
+                  />
+                </div>
+              </SpotlightCard>
 
-            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  Brand Sentiment
-                </span>
-                <DeltaBadge delta={trends.brandSentiment.delta} />
-              </div>
-              <p className="mt-1.5 font-display text-2xl font-extrabold text-slate-900">
-                {payload.aiVisibility.brandSentimentScore !== null
-                  ? payload.aiVisibility.brandSentimentScore
-                  : '—'}
-              </p>
-              <div className="mt-2">
-                <TrendSparkline
-                  values={trends.history.map((h) => h.brandSentimentScore)}
-                  color="#65A30D"
-                  baseline={50}
-                />
-              </div>
-              <p className="mt-0.5 text-[10px] text-slate-400">Dashed line = 50 neutral baseline</p>
-            </div>
+              <SpotlightCard
+                spotlightColor="rgba(13, 148, 136, 0.14)"
+                className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    Share of Voice
+                  </span>
+                  <DeltaBadge delta={trends.shareOfVoice.delta} suffix="%" />
+                </div>
+                <p className="mt-1.5 font-display text-2xl font-extrabold text-slate-900">
+                  {clientSovEntry ? (
+                    <AnimatedNumber value={clientSovEntry.sovPct} decimals={1} suffix="%" />
+                  ) : (
+                    '—'
+                  )}
+                </p>
+                <div className="mt-2">
+                  <TrendSparkline
+                    values={trends.history.map((h) => h.shareOfVoicePct)}
+                    color="#0D9488"
+                  />
+                </div>
+              </SpotlightCard>
 
-            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  Net Ref Domains
-                </span>
-                <DeltaBadge delta={trends.netRefDomains.delta} />
-              </div>
-              <p className="mt-1.5 font-display text-2xl font-extrabold text-slate-900">
-                {payload.backlinks.projectEndRefDomains}
-              </p>
-              <div className="mt-2">
-                <TrendSparkline
-                  values={trends.history.map((h) => h.netRefDomains)}
-                  color="#2563EB"
-                />
-              </div>
+              <SpotlightCard
+                spotlightColor="rgba(101, 163, 13, 0.14)"
+                className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    Brand Sentiment
+                  </span>
+                  <DeltaBadge delta={trends.brandSentiment.delta} />
+                </div>
+                <p className="mt-1.5 font-display text-2xl font-extrabold text-slate-900">
+                  {payload.aiVisibility.brandSentimentScore !== null ? (
+                    <AnimatedNumber value={payload.aiVisibility.brandSentimentScore} decimals={0} />
+                  ) : (
+                    '—'
+                  )}
+                </p>
+                <div className="mt-2">
+                  <TrendSparkline
+                    values={trends.history.map((h) => h.brandSentimentScore)}
+                    color="#65A30D"
+                    baseline={50}
+                  />
+                </div>
+                <p className="mt-0.5 text-[10px] text-slate-400">Dashed line = 50 neutral baseline</p>
+              </SpotlightCard>
+
+              <SpotlightCard
+                spotlightColor="rgba(37, 99, 235, 0.14)"
+                className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    Net Ref Domains
+                  </span>
+                  <DeltaBadge delta={trends.netRefDomains.delta} />
+                </div>
+                <p className="mt-1.5 font-display text-2xl font-extrabold text-slate-900">
+                  <AnimatedNumber value={payload.backlinks.projectEndRefDomains} decimals={0} />
+                </p>
+                <div className="mt-2">
+                  <TrendSparkline
+                    values={trends.history.map((h) => h.netRefDomains)}
+                    color="#2563EB"
+                  />
+                </div>
+              </SpotlightCard>
             </div>
-          </div>
-        </section>
+          </section>
+        </FadeInUp>
       )}
 
       {/* Slide 1: Cover */}
@@ -593,29 +616,41 @@ export function InteractiveReportView({
 
               <div className="mt-3 flex h-3 w-full overflow-hidden rounded-full bg-slate-200">
                 {channelBreakdown.brandDirectPct > 0 && (
-                  <div
-                    style={{ width: `${channelBreakdown.brandDirectPct}%` }}
+                  <motion.div
+                    initial={{ width: 0 }}
+                    whileInView={{ width: `${channelBreakdown.brandDirectPct}%` }}
+                    viewport={{ once: true }}
+                    transition={{ type: 'spring', stiffness: 120, damping: 22 }}
                     className="bg-emerald-500"
                     title={`Brand Direct: ${channelBreakdown.brandDirectPct}%`}
                   />
                 )}
                 {channelBreakdown.otaPct > 0 && (
-                  <div
-                    style={{ width: `${channelBreakdown.otaPct}%` }}
+                  <motion.div
+                    initial={{ width: 0 }}
+                    whileInView={{ width: `${channelBreakdown.otaPct}%` }}
+                    viewport={{ once: true }}
+                    transition={{ type: 'spring', stiffness: 120, damping: 22, delay: 0.08 }}
                     className="bg-amber-500"
                     title={`OTA: ${channelBreakdown.otaPct}%`}
                   />
                 )}
                 {channelBreakdown.editorialPressPct > 0 && (
-                  <div
-                    style={{ width: `${channelBreakdown.editorialPressPct}%` }}
+                  <motion.div
+                    initial={{ width: 0 }}
+                    whileInView={{ width: `${channelBreakdown.editorialPressPct}%` }}
+                    viewport={{ once: true }}
+                    transition={{ type: 'spring', stiffness: 120, damping: 22, delay: 0.16 }}
                     className="bg-[#4E2D82]"
                     title={`Editorial & Press: ${channelBreakdown.editorialPressPct}%`}
                   />
                 )}
                 {channelBreakdown.localMapsPct > 0 && (
-                  <div
-                    style={{ width: `${channelBreakdown.localMapsPct}%` }}
+                  <motion.div
+                    initial={{ width: 0 }}
+                    whileInView={{ width: `${channelBreakdown.localMapsPct}%` }}
+                    viewport={{ once: true }}
+                    transition={{ type: 'spring', stiffness: 120, damping: 22, delay: 0.24 }}
                     className="bg-sky-500"
                     title={`Local & Maps: ${channelBreakdown.localMapsPct}%`}
                   />

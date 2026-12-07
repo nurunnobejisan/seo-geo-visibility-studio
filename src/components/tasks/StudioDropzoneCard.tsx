@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   ArrowUpRight,
   CheckCircle2,
@@ -74,7 +75,9 @@ export function StudioDropzoneCard({
   }
 
   return (
-    <div
+    <motion.div
+      whileHover={loading ? undefined : { y: -4, transition: { type: 'spring', stiffness: 360, damping: 24 } }}
+      whileTap={loading ? undefined : { scale: 0.99 }}
       onDragOver={(e) => {
         e.preventDefault();
         setIsDragging(true);
@@ -89,14 +92,14 @@ export function StudioDropzoneCard({
         dispatchFiles(e.dataTransfer.files);
       }}
       onClick={() => !loading && inputRef.current?.click()}
-      className={`group relative flex min-h-[245px] cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border-2 p-5 transition-all duration-300 sm:p-6 ${
+      className={`group relative flex min-h-[245px] cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border-2 p-5 transition-colors duration-300 sm:p-6 ${
         loading
           ? 'cursor-wait border-brand/70 bg-brand-50/40 shadow-md'
           : isReady
             ? 'border-brand bg-brand-50 shadow-md'
             : isDragging
               ? 'scale-[1.02] border-brand bg-brand-50/60 shadow-lg'
-              : 'border-dashed border-slate-200 bg-white hover:-translate-y-1 hover:border-brand hover:shadow-card'
+              : 'border-dashed border-slate-200 bg-white hover:border-brand hover:shadow-card'
       }`}
     >
       {/* Top Progress Bar while Loading */}
@@ -136,16 +139,22 @@ export function StudioDropzoneCard({
       {/* Center Drop Target */}
       <div className="my-auto flex flex-col items-center py-2 text-center">
         {loading ? (
-          <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-900 text-brand shadow-inner">
+          <div className="relative mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-900 text-brand shadow-inner">
+            <span className="animate-pulse-ring absolute inset-0 rounded-2xl border-2 border-brand/60" />
             <Loader2 className="h-7 w-7 animate-spin" />
           </div>
         ) : isReady ? (
-          <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand text-white shadow-inner">
+          <motion.div
+            initial={{ scale: 0.6, rotate: -15 }}
+            animate={{ scale: 1, rotate: 0 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 18 }}
+            className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand text-white shadow-glow"
+          >
             <CheckCircle2 className="h-7 w-7" />
-          </div>
+          </motion.div>
         ) : (
           <div
-            className={`mb-3 flex h-14 w-14 items-center justify-center rounded-2xl transition-transform duration-300 group-hover:scale-110 ${badgeClassName}`}
+            className={`mb-3 flex h-14 w-14 items-center justify-center rounded-2xl transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3 ${badgeClassName}`}
           >
             {icon}
           </div>
@@ -222,6 +231,6 @@ export function StudioDropzoneCard({
         disabled={loading}
         onChange={(e) => dispatchFiles(e.target.files)}
       />
-    </div>
+    </motion.div>
   );
 }

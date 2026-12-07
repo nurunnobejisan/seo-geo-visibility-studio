@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertCircle,
   Building2,
@@ -37,6 +38,7 @@ import {
 } from '@/components/tasks/AiMediaInspector';
 import { KeywordRankDistributionBar } from '@/components/charts/ReportVisualizations';
 import { InteractiveReportView } from '@/components/report/InteractiveReportView';
+import { GeoRadarLiveVisual } from '@/components/motion/LoopingVisuals';
 import { LastSeenFallbackModeSchema, ReportingWindowModeSchema } from '@/lib/schemas';
 import {
   classifySlideSlotFromText,
@@ -826,7 +828,7 @@ export default function StudioPage() {
   const anyLoading = posLoading || refLoading || aiLoading || deckLoading;
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] lg:flex">
+    <div className="grid-dot-bg min-h-screen bg-[#f8fafc] lg:flex">
       {/* Desktop Sticky Dark Sidebar */}
       <aside className="hidden bg-slate-900 p-6 text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-80 lg:shrink-0 lg:flex-col lg:overflow-y-auto lg:border-r lg:border-slate-800">
         <Link href="/" className="group flex items-center gap-3">
@@ -1084,68 +1086,77 @@ export default function StudioPage() {
               />
 
               <div className="sm:col-span-2 xl:col-span-1">
-                <div className="mb-2 flex rounded-xl border border-slate-200 bg-slate-100 p-1 text-[11px] font-semibold">
-                  <button
-                    type="button"
-                    onClick={() => setAiMode('upload')}
-                    className={`flex-1 rounded-lg px-2.5 py-1.5 transition ${
-                      aiMode === 'upload'
-                        ? 'bg-white text-slate-900 shadow-sm'
-                        : 'text-slate-500 hover:text-slate-800'
-                    }`}
-                  >
-                    Upload CSV / PDF
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAiMode('live-probe')}
-                    className={`flex-1 rounded-lg px-2.5 py-1.5 transition ${
-                      aiMode === 'live-probe'
-                        ? 'bg-slate-900 text-brand shadow-sm'
-                        : 'text-slate-500 hover:text-slate-800'
-                    }`}
-                  >
-                    Live 20-Query Probe
-                  </button>
+                <div className="relative mb-2 flex rounded-xl border border-slate-200 bg-slate-100 p-1 text-[11px] font-semibold">
+                  {(['upload', 'live-probe'] as const).map((tab) => {
+                    const active = aiMode === tab;
+                    return (
+                      <button
+                        key={tab}
+                        type="button"
+                        onClick={() => setAiMode(tab)}
+                        className={`relative z-10 flex-1 rounded-lg px-2.5 py-1.5 transition-colors ${
+                          active
+                            ? tab === 'live-probe'
+                              ? 'text-brand'
+                              : 'text-slate-900'
+                            : 'text-slate-500 hover:text-slate-800'
+                        }`}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="aiModePill"
+                            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                            className={`absolute inset-0 -z-10 rounded-lg shadow-sm ${
+                              tab === 'live-probe' ? 'bg-slate-900' : 'bg-white'
+                            }`}
+                          />
+                        )}
+                        {tab === 'upload' ? 'Upload CSV / PDF' : 'Live 20-Query Probe'}
+                      </button>
+                    );
+                  })}
                 </div>
 
-                {aiMode === 'upload' ? (
-                  <StudioDropzoneCard
-                    stepNumber="03"
-                    label="AI Visibility (GEO)"
-                    subtitle="Upload PDF, CSV, or screenshots for Slides 4, 5 & 6"
-                    accept=".pdf,.csv,.xlsx,.xls,image/*"
-                    multiple
-                    acceptLabel=".pdf .csv .png .jpg"
-                    badgeClassName="bg-purple-50 text-purple-600 border border-purple-100"
-                    icon={<Globe className="h-7 w-7" />}
-                    required={false}
-                    file={aiFiles[0] ?? null}
-                    fileCount={aiFiles.length}
-                    loading={aiLoading}
-                    progressPct={aiProgressPct}
-                    statusText={aiStatusText}
-                    completedFilename={aiResult ? 'Slides 4–6 Visuals Ready' : undefined}
-                    onSelectFiles={(files) => processStep3Files(files, aiFiles.length > 0)}
-                    onClear={clearStep3Media}
-                  />
-                ) : (
-                  <div className="flex h-[calc(100%-40px)] flex-col justify-between rounded-2xl border-2 border-dashed border-purple-200 bg-purple-50/40 p-4">
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <span className="rounded-lg border border-purple-200 bg-purple-100 px-2 py-0.5 font-display text-[11px] font-bold text-purple-800">
-                          STEP 03 • ZERO-CSV
-                        </span>
-                        <Sparkles className="h-4 w-4 text-purple-600" />
-                      </div>
-                      <h3 className="mt-2 font-display text-sm font-bold text-slate-900">
-                        Live 20-Query GEO Probe
-                      </h3>
-                      <p className="mt-1 text-[11px] text-slate-600">
-                        Queries OpenAI, Gemini &amp; Perplexity with 20 hospitality prompts, extracts
-                        cited URLs, and normalizes CompSet Share of Voice to 100%.
-                      </p>
-                      <div className="mt-3 space-y-2">
+                <AnimatePresence mode="wait">
+                  {aiMode === 'upload' ? (
+                    <motion.div
+                      key="upload-mode"
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -8 }}
+                      transition={{ duration: 0.22 }}
+                    >
+                      <StudioDropzoneCard
+                        stepNumber="03"
+                        label="AI Visibility (GEO)"
+                        subtitle="Upload PDF, CSV, or screenshots for Slides 4, 5 & 6"
+                        accept=".pdf,.csv,.xlsx,.xls,image/*"
+                        multiple
+                        acceptLabel=".pdf .csv .png .jpg"
+                        badgeClassName="bg-purple-50 text-purple-600 border border-purple-100"
+                        icon={<Globe className="h-7 w-7" />}
+                        required={false}
+                        file={aiFiles[0] ?? null}
+                        fileCount={aiFiles.length}
+                        loading={aiLoading}
+                        progressPct={aiProgressPct}
+                        statusText={aiStatusText}
+                        completedFilename={aiResult ? 'Slides 4–6 Visuals Ready' : undefined}
+                        onSelectFiles={(files) => processStep3Files(files, aiFiles.length > 0)}
+                        onClear={clearStep3Media}
+                      />
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="live-probe-mode"
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -8 }}
+                      transition={{ duration: 0.22 }}
+                      className="flex flex-col justify-between gap-3 rounded-2xl border-2 border-purple-200 bg-gradient-to-b from-purple-50/60 to-white p-4 shadow-sm"
+                    >
+                      <GeoRadarLiveVisual compact />
+                      <div className="space-y-2">
                         <input
                           type="text"
                           value={propertyDomain}
@@ -1161,27 +1172,27 @@ export default function StudioPage() {
                           className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-brand focus:outline-none"
                         />
                       </div>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={aiLoading}
-                      onClick={handleRunLiveGeoProbe}
-                      className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 font-display text-xs font-bold text-brand transition hover:bg-slate-800 disabled:opacity-50"
-                    >
-                      {aiLoading ? (
-                        <>
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                          Probing AI Search APIs...
-                        </>
-                      ) : (
-                        <>
-                          <Globe className="h-4 w-4" />
-                          Run Live 20-Query Probe
-                        </>
-                      )}
-                    </button>
-                  </div>
-                )}
+                      <button
+                        type="button"
+                        disabled={aiLoading}
+                        onClick={handleRunLiveGeoProbe}
+                        className="shimmer-cta inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 font-display text-xs font-bold text-brand transition hover:bg-slate-800 disabled:opacity-50"
+                      >
+                        {aiLoading ? (
+                          <>
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                            Probing AI Search APIs...
+                          </>
+                        ) : (
+                          <>
+                            <Globe className="h-4 w-4" />
+                            Run Live 20-Query Probe
+                          </>
+                        )}
+                      </button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             </div>
 
@@ -1400,7 +1411,7 @@ export default function StudioPage() {
                   type="button"
                   onClick={handleExportDeck}
                   disabled={deckLoading}
-                  className={`flex items-center justify-center gap-2.5 rounded-xl px-6 py-3.5 font-display text-sm font-bold transition-all duration-300 ${
+                  className={`shimmer-cta flex items-center justify-center gap-2.5 rounded-xl px-6 py-3.5 font-display text-sm font-bold transition-all duration-300 ${
                     deckLoading
                       ? 'cursor-not-allowed bg-slate-700 text-slate-400'
                       : 'bg-brand text-slate-900 shadow-glow hover:-translate-y-0.5 hover:bg-brand-light active:translate-y-0'
@@ -1689,21 +1700,35 @@ export default function StudioPage() {
       </div>
 
       {/* Responsive Live 6-Slide Preview Modal */}
-      {previewOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 p-2 backdrop-blur-sm sm:p-4">
-          <div className="relative max-h-[94vh] w-full max-w-5xl overflow-y-auto rounded-2xl bg-[#f8fafc] p-3 shadow-2xl sm:rounded-3xl sm:p-6">
-            <button
-              type="button"
-              onClick={() => setPreviewOpen(false)}
-              aria-label="Close preview"
-              className="no-print sticky top-0 z-10 float-right rounded-full border border-slate-200 bg-white p-2 text-slate-600 shadow hover:bg-slate-100"
+      <AnimatePresence>
+        {previewOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-2 backdrop-blur-md sm:p-4"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 18 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 14 }}
+              transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+              className="relative max-h-[94vh] w-full max-w-5xl overflow-y-auto rounded-2xl bg-[#f8fafc] p-3 shadow-2xl sm:rounded-3xl sm:p-6"
             >
-              <X className="h-5 w-5" />
-            </button>
-            <InteractiveReportView payload={combinedPayload} compact />
-          </div>
-        </div>
-      )}
+              <button
+                type="button"
+                onClick={() => setPreviewOpen(false)}
+                aria-label="Close preview"
+                className="no-print sticky top-0 z-10 float-right rounded-full border border-slate-200 bg-white p-2 text-slate-600 shadow hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+              <InteractiveReportView payload={combinedPayload} compact />
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
