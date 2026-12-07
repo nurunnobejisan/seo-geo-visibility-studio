@@ -1,3 +1,4 @@
+import { summarizeChannelCitations } from '@/lib/hospitality-classifier';
 import { AiVisibilitySummary, normalizeShareOfVoice } from './transformer';
 
 /**
@@ -44,6 +45,15 @@ export function mergeAiVisibilitySummaries(
     }
   }
 
+  const top10Raw = Array.from(domainMap.entries())
+    .map(([domain, citations]) => ({ domain, citations }))
+    .sort((a, b) => b.citations - a.citations || a.domain.localeCompare(b.domain))
+    .slice(0, 10);
+  const channelBreakdown = summarizeChannelCitations(top10Raw, { propertyName });
+  const channelLookup = new Map(
+    channelBreakdown.taggedDomains.map((d) => [d.domain, d.channel])
+  );
+
   return {
     propertyName,
     visibilityScorePct,
@@ -51,10 +61,11 @@ export function mergeAiVisibilitySummaries(
     brandMentions,
     pagesCited,
     shareOfVoice: normalizeShareOfVoice(Array.from(sovMap.values())),
-    top10CitedDomains: Array.from(domainMap.entries())
-      .map(([domain, citations]) => ({ domain, citations }))
-      .sort((a, b) => b.citations - a.citations || a.domain.localeCompare(b.domain))
-      .slice(0, 10),
+    top10CitedDomains: top10Raw.map((d) => ({
+      ...d,
+      channel: channelLookup.get(d.domain),
+    })),
+    channelBreakdown,
     topicScores: Array.from(topicMap.entries())
       .map(([topic, visibilityPct]) => ({ topic, visibilityPct }))
       .sort((a, b) => b.visibilityPct - a.visibilityPct),

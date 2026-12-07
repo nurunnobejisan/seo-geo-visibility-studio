@@ -90,7 +90,11 @@ describe('Step 3: PDF & Screenshot OCR AI Visibility Ingestion', () => {
     expect(res.summary.brandSentimentScore).toBe(62);
     expect(res.summary.brandMentions).toBe(118);
     expect(res.summary.pagesCited).toBe(24);
-    expect(res.summary.top10CitedDomains[0]).toEqual({ domain: 'tripadvisor.com', citations: 22 });
+    expect(res.summary.top10CitedDomains[0]).toMatchObject({
+      domain: 'tripadvisor.com',
+      citations: 22,
+      channel: 'OTA',
+    });
 
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(res.xlsxBuffer as unknown as ArrayBuffer);

@@ -252,3 +252,103 @@ export function TopicVisibilityBarChart({
     </div>
   );
 }
+
+export function DeltaBadge({
+  delta,
+  suffix = '',
+  label,
+}: {
+  delta: number | null | undefined;
+  suffix?: string;
+  label?: string;
+}) {
+  if (delta === null || delta === undefined) {
+    return (
+      <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+        {label ? `${label} —` : 'No prior period'}
+      </span>
+    );
+  }
+  const isUp = delta > 0;
+  const isDown = delta < 0;
+  const formatted = `${isUp ? '+' : ''}${delta}${suffix}`;
+  const colorClass = isUp
+    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+    : isDown
+      ? 'bg-rose-50 text-rose-700 border border-rose-200'
+      : 'bg-slate-100 text-slate-600 border border-slate-200';
+
+  return (
+    <span className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold ${colorClass}`}>
+      {formatted}
+      {label ? ` ${label}` : ' MoM'}
+    </span>
+  );
+}
+
+export function TrendSparkline({
+  values,
+  color = '#4E2D82',
+  baseline,
+}: {
+  values: Array<number | null>;
+  color?: string;
+  baseline?: number;
+}) {
+  const clean = values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  if (clean.length < 2) {
+    return (
+      <div className="flex h-8 items-center text-[10px] italic text-slate-400">
+        Need ≥2 snapshots for trendline
+      </div>
+    );
+  }
+
+  const width = 128;
+  const height = 32;
+  const pad = 4;
+  const allVals = baseline !== undefined ? [...clean, baseline] : clean;
+  const min = Math.min(...allVals);
+  const max = Math.max(...allVals);
+  const span = max - min || 1;
+
+  const coords = clean.map((v, i) => {
+    const x = pad + (i / (clean.length - 1)) * (width - pad * 2);
+    const y = height - pad - ((v - min) / span) * (height - pad * 2);
+    return { x, y };
+  });
+
+  const pathD = coords
+    .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
+    .join(' ');
+
+  const baselineY =
+    baseline !== undefined
+      ? height - pad - ((baseline - min) / span) * (height - pad * 2)
+      : null;
+
+  const last = coords[coords.length - 1]!;
+
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      className="h-8 w-32 overflow-visible"
+      role="img"
+      aria-label="Month-over-month trend sparkline"
+    >
+      {baselineY !== null && (
+        <line
+          x1={pad}
+          y1={baselineY}
+          x2={width - pad}
+          y2={baselineY}
+          stroke="#94a3b8"
+          strokeDasharray="3 3"
+          strokeWidth={1}
+        />
+      )}
+      <path d={pathD} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx={last.x} cy={last.y} r={2.8} fill={color} />
+    </svg>
+  );
+}

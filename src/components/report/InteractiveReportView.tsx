@@ -2,30 +2,44 @@
 
 import React, { useState } from 'react';
 import { Download, Printer, ExternalLink, CheckCircle2, AlertTriangle } from 'lucide-react';
+import type { SnapshotTrendSummary } from '@/db/snapshots';
+import {
+  classifyHospitalityUrl,
+  summarizeChannelCitations,
+} from '@/lib/hospitality-classifier';
 import type { FinalSeoGeoPayload } from '@/tasks/final-report/deckBuilder';
 import {
   BacklinkGrowthChart,
+  DeltaBadge,
   KeywordRankDistributionBar,
   SentimentGauge,
   ShareOfVoiceDonut,
   TopicVisibilityBarChart,
+  TrendSparkline,
 } from '@/components/charts/ReportVisualizations';
 
 function SlideHeader({
   title,
   slideNumber,
   badgeLabel,
+  accentColor = '#4E1E84',
 }: {
   title: string;
   slideNumber: number;
   badgeLabel?: string;
+  accentColor?: string;
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-purple-100 pb-4">
-      <h2 className="font-display text-xl font-bold text-[#4E1E84] md:text-2xl">{title}</h2>
+      <h2 className="font-display text-xl font-bold md:text-2xl" style={{ color: accentColor }}>
+        {title}
+      </h2>
       <div className="flex items-center gap-2.5">
         {badgeLabel && (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-purple-200 bg-purple-50 px-3 py-1 text-xs font-semibold text-[#4E2D82]">
+          <span
+            className="inline-flex items-center gap-1.5 rounded-full border border-purple-200 bg-purple-50 px-3 py-1 text-xs font-semibold"
+            style={{ color: accentColor }}
+          >
             <ExternalLink className="h-3.5 w-3.5 text-teal-600" />
             {badgeLabel}
           </span>
@@ -44,12 +58,38 @@ function SlideHeader({
 export function InteractiveReportView({
   payload,
   compact = false,
+  trends = null,
 }: {
   payload: FinalSeoGeoPayload;
   compact?: boolean;
+  trends?: SnapshotTrendSummary | null;
 }) {
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+
+  const channelBreakdown =
+    payload.aiVisibility.channelBreakdown ??
+    summarizeChannelCitations(payload.aiVisibility.top10CitedDomains, {
+      propertyName: payload.propertyName,
+    });
+  const clientSovEntry = payload.aiVisibility.shareOfVoice.find((s) => s.isClient);
+  const brandPrimary = payload.agencyBranding?.primaryColor
+    ? payload.agencyBranding.primaryColor.startsWith('#')
+      ? payload.agencyBranding.primaryColor
+      : `#${payload.agencyBranding.primaryColor}`
+    : '#4E2D82';
+  const agencyName = payload.agencyBranding?.agencyName?.trim() || null;
+  const agencyLogoUrl = payload.agencyBranding?.logoUrl?.trim() || null;
+  const compSetRows =
+    payload.aiVisibility.compSetBenchmarks && payload.aiVisibility.compSetBenchmarks.length > 0
+      ? payload.aiVisibility.compSetBenchmarks
+      : payload.aiVisibility.shareOfVoice.map((s) => ({
+          hotelName: s.hotelName,
+          isClient: s.isClient,
+          mentions: 0,
+          sovPct: s.sovPct,
+          sentimentScore: s.isClient ? payload.aiVisibility.brandSentimentScore : null,
+        }));
 
   async function handleDownloadPptx() {
     setDownloading(true);
@@ -93,7 +133,10 @@ export function InteractiveReportView({
   return (
     <div className="space-y-8">
       {/* Executive Action Toolbar */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#4E2D82]/30 bg-gradient-to-r from-[#3A1E68] to-[#4E2D82] px-6 py-4 text-white shadow-lg">
+      <div
+        className="no-print flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/15 px-6 py-4 text-white shadow-lg"
+        style={{ backgroundColor: brandPrimary }}
+      >
         <div>
           <p className="font-display text-[11px] font-bold uppercase tracking-wider text-lime-300">
             6-Slide Executive Deliverable
@@ -127,8 +170,111 @@ export function InteractiveReportView({
         </div>
       )}
 
+      {/* Month-over-Month Historical Trend Strip */}
+      {trends && trends.history.length > 0 && (
+        <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-card md:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <p className="font-display text-[11px] font-bold uppercase tracking-wider text-[#4E2D82]">
+                Historical Snapshot Comparison
+              </p>
+              <h2 className="font-display text-base font-bold text-slate-900">
+                Month-over-Month Performance Trends
+              </h2>
+            </div>
+            <span className="rounded-full bg-slate-100 px-3 py-1 text-[11px] font-semibold text-slate-600">
+              {trends.previousDate
+                ? `${trends.previousDate} → ${trends.latestDate}`
+                : `Latest snapshot: ${trends.latestDate}`}
+            </span>
+          </div>
+
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Visibility Score
+                </span>
+                <DeltaBadge delta={trends.visibilityScore.delta} suffix="%" />
+              </div>
+              <p className="mt-1.5 font-display text-2xl font-extrabold text-slate-900">
+                {payload.aiVisibility.visibilityScorePct}%
+              </p>
+              <div className="mt-2">
+                <TrendSparkline
+                  values={trends.history.map((h) => h.visibilityScorePct)}
+                  color="#4E2D82"
+                  baseline={30}
+                />
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Share of Voice
+                </span>
+                <DeltaBadge delta={trends.shareOfVoice.delta} suffix="%" />
+              </div>
+              <p className="mt-1.5 font-display text-2xl font-extrabold text-slate-900">
+                {clientSovEntry ? `${clientSovEntry.sovPct.toFixed(1)}%` : '—'}
+              </p>
+              <div className="mt-2">
+                <TrendSparkline
+                  values={trends.history.map((h) => h.shareOfVoicePct)}
+                  color="#0D9488"
+                />
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Brand Sentiment
+                </span>
+                <DeltaBadge delta={trends.brandSentiment.delta} />
+              </div>
+              <p className="mt-1.5 font-display text-2xl font-extrabold text-slate-900">
+                {payload.aiVisibility.brandSentimentScore !== null
+                  ? payload.aiVisibility.brandSentimentScore
+                  : '—'}
+              </p>
+              <div className="mt-2">
+                <TrendSparkline
+                  values={trends.history.map((h) => h.brandSentimentScore)}
+                  color="#65A30D"
+                  baseline={50}
+                />
+              </div>
+              <p className="mt-0.5 text-[10px] text-slate-400">Dashed line = 50 neutral baseline</p>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Net Ref Domains
+                </span>
+                <DeltaBadge delta={trends.netRefDomains.delta} />
+              </div>
+              <p className="mt-1.5 font-display text-2xl font-extrabold text-slate-900">
+                {payload.backlinks.projectEndRefDomains}
+              </p>
+              <div className="mt-2">
+                <TrendSparkline
+                  values={trends.history.map((h) => h.netRefDomains)}
+                  color="#2563EB"
+                />
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Slide 1: Cover */}
-      <section className="print-break relative overflow-hidden rounded-3xl border border-[#4E2D82] bg-[#4E2D82] p-8 text-white shadow-card md:p-12">
+      <section
+        className="print-break relative overflow-hidden rounded-3xl border p-8 text-white shadow-card md:p-12"
+        style={{ backgroundColor: brandPrimary, borderColor: brandPrimary }}
+      >
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -right-12 -top-12 h-56 w-56 rounded-full border-[18px] border-white/10"
@@ -137,9 +283,19 @@ export function InteractiveReportView({
           aria-hidden="true"
           className="pointer-events-none absolute -bottom-16 left-8 h-40 w-40 rounded-full border-[12px] border-lime-400/20"
         />
-        <p className="relative font-display text-xs font-bold uppercase tracking-widest text-lime-300">
-          Slide 01 • Executive Cover
-        </p>
+        <div className="relative flex flex-wrap items-center justify-between gap-4">
+          <p className="font-display text-xs font-bold uppercase tracking-widest text-lime-300">
+            Slide 01 • Executive Cover {agencyName ? `• ${agencyName}` : ''}
+          </p>
+          {agencyLogoUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={agencyLogoUrl}
+              alt={agencyName || 'Agency Logo'}
+              className="h-9 max-w-[160px] rounded-lg bg-white/95 object-contain px-2.5 py-1 shadow-sm"
+            />
+          )}
+        </div>
         <h1
           className={`relative mt-4 font-display font-extrabold tracking-tight text-white ${
             compact ? 'text-2xl' : 'text-3xl md:text-4xl'
@@ -419,6 +575,105 @@ export function InteractiveReportView({
               </div>
             </div>
 
+            {/* Direct vs. OTA AI Citation Share KPI Card */}
+            <div className="rounded-2xl border border-purple-200 bg-purple-50/40 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#4E2D82]">
+                    Direct vs. OTA AI Citation Share
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-600">
+                    How often AI platforms cite your official domain vs. OTAs &amp; third-party media
+                  </p>
+                </div>
+                <span className="rounded-full bg-white px-3 py-1 font-display text-xs font-extrabold text-[#4E2D82] shadow-sm">
+                  Direct Share: {channelBreakdown.directVsOtaSharePct.toFixed(1)}% vs OTA
+                </span>
+              </div>
+
+              <div className="mt-3 flex h-3 w-full overflow-hidden rounded-full bg-slate-200">
+                {channelBreakdown.brandDirectPct > 0 && (
+                  <div
+                    style={{ width: `${channelBreakdown.brandDirectPct}%` }}
+                    className="bg-emerald-500"
+                    title={`Brand Direct: ${channelBreakdown.brandDirectPct}%`}
+                  />
+                )}
+                {channelBreakdown.otaPct > 0 && (
+                  <div
+                    style={{ width: `${channelBreakdown.otaPct}%` }}
+                    className="bg-amber-500"
+                    title={`OTA: ${channelBreakdown.otaPct}%`}
+                  />
+                )}
+                {channelBreakdown.editorialPressPct > 0 && (
+                  <div
+                    style={{ width: `${channelBreakdown.editorialPressPct}%` }}
+                    className="bg-[#4E2D82]"
+                    title={`Editorial & Press: ${channelBreakdown.editorialPressPct}%`}
+                  />
+                )}
+                {channelBreakdown.localMapsPct > 0 && (
+                  <div
+                    style={{ width: `${channelBreakdown.localMapsPct}%` }}
+                    className="bg-sky-500"
+                    title={`Local & Maps: ${channelBreakdown.localMapsPct}%`}
+                  />
+                )}
+              </div>
+
+              <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                <div className="rounded-xl bg-white px-3 py-2 shadow-sm">
+                  <span className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
+                    <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                    Brand Direct
+                  </span>
+                  <p className="mt-0.5 font-display text-sm font-bold text-slate-900">
+                    {channelBreakdown.brandDirectPct.toFixed(1)}%{' '}
+                    <span className="text-[11px] font-normal text-slate-400">
+                      ({channelBreakdown.brandDirectCitations})
+                    </span>
+                  </p>
+                </div>
+                <div className="rounded-xl bg-white px-3 py-2 shadow-sm">
+                  <span className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
+                    <span className="h-2 w-2 rounded-full bg-amber-500" />
+                    OTA
+                  </span>
+                  <p className="mt-0.5 font-display text-sm font-bold text-slate-900">
+                    {channelBreakdown.otaPct.toFixed(1)}%{' '}
+                    <span className="text-[11px] font-normal text-slate-400">
+                      ({channelBreakdown.otaCitations})
+                    </span>
+                  </p>
+                </div>
+                <div className="rounded-xl bg-white px-3 py-2 shadow-sm">
+                  <span className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
+                    <span className="h-2 w-2 rounded-full bg-[#4E2D82]" />
+                    Editorial &amp; Press
+                  </span>
+                  <p className="mt-0.5 font-display text-sm font-bold text-slate-900">
+                    {channelBreakdown.editorialPressPct.toFixed(1)}%{' '}
+                    <span className="text-[11px] font-normal text-slate-400">
+                      ({channelBreakdown.editorialPressCitations})
+                    </span>
+                  </p>
+                </div>
+                <div className="rounded-xl bg-white px-3 py-2 shadow-sm">
+                  <span className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
+                    <span className="h-2 w-2 rounded-full bg-sky-500" />
+                    Local &amp; Maps
+                  </span>
+                  <p className="mt-0.5 font-display text-sm font-bold text-slate-900">
+                    {channelBreakdown.localMapsPct.toFixed(1)}%{' '}
+                    <span className="text-[11px] font-normal text-slate-400">
+                      ({channelBreakdown.localMapsCitations})
+                    </span>
+                  </p>
+                </div>
+              </div>
+            </div>
+
             {!payload.aiVisibility.slide4Image?.dataUrl && (
               <SentimentGauge score={payload.aiVisibility.brandSentimentScore} />
             )}
@@ -474,7 +729,7 @@ export function InteractiveReportView({
             <div className="grid gap-5 md:grid-cols-2">
               <div className="rounded-2xl border border-slate-200 p-4">
                 <h3 className="mb-2 font-display text-sm font-bold text-slate-900">
-                  Share of Voice
+                  CompSet Share of Voice &amp; Sentiment
                 </h3>
                 <ShareOfVoiceDonut entries={payload.aiVisibility.shareOfVoice} />
                 <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200">
@@ -482,21 +737,49 @@ export function InteractiveReportView({
                     <thead className="bg-[#CCCCCC] text-slate-900">
                       <tr>
                         <th className="px-3 py-2 text-left font-display font-bold uppercase">
-                          Brand
+                          Property
                         </th>
                         <th className="px-3 py-2 text-right font-display font-bold uppercase">
-                          Share
+                          SOV
+                        </th>
+                        <th className="px-3 py-2 text-right font-display font-bold uppercase">
+                          Sentiment
                         </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {payload.aiVisibility.shareOfVoice.map((c) => (
+                      {compSetRows.map((c) => (
                         <tr
                           key={c.hotelName}
-                          className={c.isClient ? 'bg-purple-50 font-bold text-[#4E2D82]' : ''}
+                          className={c.isClient ? 'bg-purple-50 font-bold' : ''}
+                          style={c.isClient ? { color: brandPrimary } : undefined}
                         >
-                          <td className="px-3 py-2">{c.hotelName}</td>
+                          <td className="px-3 py-2">
+                            {c.hotelName}
+                            {c.isClient && (
+                              <span className="ml-1.5 rounded bg-white/80 px-1.5 py-0.5 text-[9px] font-bold uppercase">
+                                Client
+                              </span>
+                            )}
+                          </td>
                           <td className="px-3 py-2 text-right">{c.sovPct.toFixed(1)}%</td>
+                          <td className="px-3 py-2 text-right">
+                            {c.sentimentScore !== null ? (
+                              <span
+                                className={
+                                  c.sentimentScore >= 55
+                                    ? 'font-semibold text-emerald-700'
+                                    : c.sentimentScore >= 45
+                                      ? 'font-semibold text-slate-700'
+                                      : 'font-semibold text-rose-700'
+                                }
+                              >
+                                {Math.round(c.sentimentScore)}
+                              </span>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -515,20 +798,43 @@ export function InteractiveReportView({
                         <th className="px-3 py-2 text-left font-display font-bold uppercase">
                           Domain
                         </th>
+                        <th className="px-3 py-2 text-left font-display font-bold uppercase">
+                          Channel
+                        </th>
                         <th className="px-3 py-2 text-right font-display font-bold uppercase">
                           Citations
                         </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {payload.aiVisibility.top10CitedDomains.slice(0, 10).map((d) => (
-                        <tr key={d.domain}>
-                          <td className="px-3 py-2 font-medium text-slate-800">{d.domain}</td>
-                          <td className="px-3 py-2 text-right font-semibold text-slate-900">
-                            {d.citations}
-                          </td>
-                        </tr>
-                      ))}
+                      {payload.aiVisibility.top10CitedDomains.slice(0, 10).map((d) => {
+                        const ch =
+                          d.channel ??
+                          classifyHospitalityUrl(d.domain, {
+                            propertyName: payload.propertyName,
+                          });
+                        const badgeCls =
+                          ch === 'Brand Direct'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : ch === 'OTA'
+                              ? 'bg-amber-50 text-amber-700'
+                              : ch === 'Local & Maps'
+                                ? 'bg-sky-50 text-sky-700'
+                                : 'bg-purple-50 text-[#4E2D82]';
+                        return (
+                          <tr key={d.domain}>
+                            <td className="px-3 py-2 font-medium text-slate-800">{d.domain}</td>
+                            <td className="px-3 py-2">
+                              <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${badgeCls}`}>
+                                {ch}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2 text-right font-semibold text-slate-900">
+                              {d.citations}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

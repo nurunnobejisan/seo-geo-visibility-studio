@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { RotateCcw, Sparkles } from 'lucide-react';
+import type { SnapshotTrendSummary } from '@/db/snapshots';
 import { FinalSeoGeoPayloadSchema } from '@/lib/schemas';
 import type { FinalSeoGeoPayload } from '@/tasks/final-report/deckBuilder';
 import { InteractiveReportView } from './InteractiveReportView';
@@ -9,11 +10,14 @@ import { InteractiveReportView } from './InteractiveReportView';
 export function ReportPageClient({
   slug,
   demoPayload,
+  initialTrends = null,
 }: {
   slug: string;
   demoPayload: FinalSeoGeoPayload;
+  initialTrends?: SnapshotTrendSummary | null;
 }) {
   const [activePayload, setActivePayload] = useState<FinalSeoGeoPayload>(demoPayload);
+  const [trends, setTrends] = useState<SnapshotTrendSummary | null>(initialTrends);
   const [isStudioSession, setIsStudioSession] = useState(false);
 
   useEffect(() => {
@@ -31,6 +35,23 @@ export function ReportPageClient({
     } catch {
       // Ignore storage errors
     }
+  }, [slug]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/snapshots?slug=${encodeURIComponent(slug)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { trends?: SnapshotTrendSummary } | null) => {
+        if (!cancelled && data?.trends && data.trends.history.length > 0) {
+          setTrends(data.trends);
+        }
+      })
+      .catch(() => {
+        // Ignore network errors
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [slug]);
 
   function handleResetToDemo() {
@@ -63,7 +84,7 @@ export function ReportPageClient({
         </div>
       )}
 
-      <InteractiveReportView payload={activePayload} />
+      <InteractiveReportView payload={activePayload} trends={trends} />
     </div>
   );
 }

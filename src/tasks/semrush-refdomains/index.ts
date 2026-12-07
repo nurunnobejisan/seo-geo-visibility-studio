@@ -4,6 +4,7 @@ import { parseSemrushRefDomains } from './parser';
 import {
   LastSeenFallbackMode,
   RefDomainsTransformOutput,
+  ReportingWindow,
   transformRefDomains,
 } from './transformer';
 import { writeRefDomainsWorkbook } from './writer';
@@ -16,6 +17,7 @@ export interface RunRefDomainsTaskOptions {
     startBacklinks?: number | null;
     startRefDomains?: number | null;
     lastSeenFallback?: LastSeenFallbackMode;
+    reportingWindow?: ReportingWindow;
   };
   validator?: DomainValidatorFn;
   onProgress?: (completed: number, total: number, domain: string) => void;
@@ -38,15 +40,26 @@ export async function runSemrushRefDomainsTask(
   const outputFilename = buildRefDomainsFilename(options.propertyName);
   const { rows, warnings } = parseSemrushRefDomains(options.fileBuffer, options.originalFilename);
 
-  const candidateDomains = rows
-    .filter((r) => r.ascore !== null && r.ascore > 6 && !r.status.toLowerCase().includes('lost'))
-    .map((r) => r.domain);
+  const candidateRows = rows.filter(
+    (r) => r.ascore !== null && r.ascore > 6 && !r.status.toLowerCase().includes('lost')
+  );
+  const candidateDomains = candidateRows.map((r) => r.domain);
+  const domainScores = new Map<string, number>();
+  for (const r of candidateRows) {
+    if (r.ascore !== null) {
+      const prev = domainScores.get(r.domain);
+      if (prev === undefined || r.ascore > prev) {
+        domainScores.set(r.domain, r.ascore);
+      }
+    }
+  }
 
   const crawlMap = await crawlDomainsBatch(
     candidateDomains,
     options.validator,
     16,
-    options.onProgress
+    options.onProgress,
+    domainScores
   );
   const transformed = transformRefDomains(
     options.propertyName.trim(),
@@ -58,9 +71,15 @@ export async function runSemrushRefDomainsTask(
   const hasExplicitLost = rows.some(
     (r) => r.status.toLowerCase().includes('lost') || Boolean(r.lostDate)
   );
-  if (!hasExplicitLost && transformed.lostDomains2025.length > 0) {
+  if (!hasExplicitLost && transformed.lostDomains.length > 0) {
     warnings.push(
-      `No explicit "Lost" rows found; populated ${transformed.lostDomains2025.length} Lost Referring Domains from the "Last seen" column.`
+      `No explicit "Lost" rows found; populated ${transformed.lostDomains.length} Lost Referring Domains from the "Last seen" column.`
+    );
+  }
+
+  if (transformed.botBlockedReviewDomains.length > 0) {
+    warnings.push(
+      `${transformed.botBlockedReviewDomains.length} high-authority domain(s) returned HTTP 403/429 bot protection and were placed in the "Bot-Blocked Review" Excel tab.`
     );
   }
 

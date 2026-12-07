@@ -92,7 +92,7 @@ export default function HomePage() {
               Ref Domains Crawler
             </h2>
             <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
-              Enforces <code>ascore &gt; 6</code>, isolates 2025 Lost Domains, verifies live HTML
+              Enforces <code>ascore &gt; 6</code>, isolates dynamic-window Lost Domains, verifies live HTML
               brand safety, and builds Slide 3 KPIs.
             </p>
           </div>

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   AiVisibilityExtractedTextRequestSchema,
+  AiVisibilityLiveProbeRequestSchema,
   AiVisibilitySummaryRebuildRequestSchema,
   formatZodError,
 } from '@/lib/schemas';
@@ -10,16 +11,46 @@ import {
   runAiVisibilityMultiInputTask,
 } from '@/tasks/ai-visibility';
 import { MediaInputFile } from '@/tasks/ai-visibility/mediaExtractor';
+import { getConfiguredProviders, runLiveGeoProbe } from '@/tasks/ai-visibility/providers';
 
 export const runtime = 'nodejs';
+
+export async function GET() {
+  const configured = getConfiguredProviders().map((p) => ({
+    id: p.id,
+    label: p.label,
+  }));
+  return NextResponse.json({
+    configuredProviders: configured,
+    available: configured.length > 0,
+  });
+}
 
 export async function POST(req: NextRequest) {
   try {
     const contentType = req.headers.get('content-type') || '';
 
-    // Mode A: JSON (either verified summary rebuild OR client-extracted PDF/OCR text)
+    // Mode A: JSON (live 20-query probe, verified summary rebuild, OR client-extracted PDF/OCR text)
     if (contentType.includes('application/json')) {
       const rawBody: unknown = await req.json();
+
+      const liveProbeParsed = AiVisibilityLiveProbeRequestSchema.safeParse(rawBody);
+      if (liveProbeParsed.success) {
+        const result = await runLiveGeoProbe({
+          propertyName: liveProbeParsed.data.propertyName,
+          propertyDomain: liveProbeParsed.data.propertyDomain,
+          location: liveProbeParsed.data.location,
+          compSet: liveProbeParsed.data.compSet,
+          providerIds: liveProbeParsed.data.providerIds,
+        });
+        return NextResponse.json({
+          outputFilename: result.outputFilename,
+          summary: result.summary,
+          providersUsed: result.providersUsed,
+          warnings: result.warnings,
+          fileBase64: result.xlsxBuffer.toString('base64'),
+        });
+      }
 
       const extractedParsed = AiVisibilityExtractedTextRequestSchema.safeParse(rawBody);
       if (extractedParsed.success) {

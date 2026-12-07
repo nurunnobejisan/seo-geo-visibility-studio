@@ -25,7 +25,23 @@ export const REFDOMAIN_HEADER_ALIASES: RefDomainColumnConfig = {
 export const MIN_AUTHORITY_SCORE = 6; // Strict > 6 (keeps 7+)
 export const HIGH_AUTHORITY_MIN = 20;
 export const HIGH_AUTHORITY_MAX = 100;
-export const LOST_TARGET_YEAR = 2025;
+export const CRAWL_TIMEOUT_MS = 8000;
+export const MAX_REDIRECT_HOPS = 6;
+
+export type ReportingWindowMode = 'auto' | 'mom' | 'qoq' | 'yoy' | 'custom';
+
+export interface ReportingWindow {
+  mode: ReportingWindowMode;
+  startDate?: string;
+  endDate?: string;
+}
+
+export interface ResolvedReportingWindow {
+  mode: ReportingWindowMode;
+  startDate: string;
+  endDate: string;
+  label: string;
+}
 
 export const BAD_DOMAIN_KEYWORDS = [
   'casino', 'poker', 'betting', 'slots', 'gambling', 'jackpot',
@@ -47,6 +63,40 @@ export const PARKED_HTML_SIGNATURES = [
   'dan.com/buy-domain',
   'godaddy.com/domainsearch',
   'afternic.com',
+  'bodis.com',
+  'parkingcrew.net',
+  'domainmarket.com',
+];
+
+export const PARKED_AND_AFFILIATE_HOST_PATTERNS = [
+  'sedoparking.com',
+  'hugedomains.com',
+  'dan.com',
+  'afternic.com',
+  'bodis.com',
+  'parkingcrew.net',
+  'cashparking.com',
+  'above.com',
+  'domainmarket.com',
+  'buydomains.com',
+  'undeveloped.com',
+  'clickbank.net',
+  'hop.clickbank.net',
+  'doubleclick.net',
+  'popads.net',
+  'propellerads.com',
+];
+
+export const AFFILIATE_URL_PATTERNS = [
+  /[?&](?:aff_id|affiliate_id|clickid|click_id|subid|partner_id)=/i,
+  /\/(?:domainsearch|buy-domain|parked|for-sale)\b/i,
+];
+
+export const AFFILIATE_HTML_SIGNATURES = [
+  'sponsored listings',
+  'related searches',
+  'inquire about this domain',
+  'redirecting you to our partner',
 ];
 
 export const EXCEL_THEME = {

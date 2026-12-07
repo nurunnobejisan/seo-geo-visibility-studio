@@ -1,11 +1,20 @@
 import {
   HIGH_AUTHORITY_MAX,
   HIGH_AUTHORITY_MIN,
-  LOST_TARGET_YEAR,
   MIN_AUTHORITY_SCORE,
+  ReportingWindow,
+  ReportingWindowMode,
+  ResolvedReportingWindow,
 } from './config';
-import { checkStaticBrandSafety, DomainCrawlResult } from './crawler';
+import {
+  checkStaticBrandSafety,
+  DomainCrawlClassification,
+  DomainCrawlResult,
+  resolveCrawlClassification,
+} from './crawler';
 import { RawRefDomainRow } from './parser';
+
+export type { ReportingWindow, ReportingWindowMode, ResolvedReportingWindow };
 
 export interface CleanRefDomainRecord {
   domain: string;
@@ -13,9 +22,12 @@ export interface CleanRefDomainRecord {
   backlinks: number | null;
   firstSeen: string;
   lastSeen: string;
-  status: 'New' | 'Active' | 'Lost (2025)';
+  status: 'New' | 'Active' | 'Lost' | 'Bot-Blocked Review';
+  classification?: DomainCrawlClassification;
   httpStatus: number | null;
   pageTitle: string;
+  rejectionReason?: string | null;
+  redirectChain?: string[];
 }
 
 export interface Slide3BacklinkSummary {
@@ -29,14 +41,21 @@ export interface Slide3BacklinkSummary {
   highAuthorityCount20to100: number;
   topNewReferringDomains: string[];
   topLostReferringDomains2025: string[];
+  topLostReferringDomains?: string[];
   progressAnalysisText: string;
   excludedLowAscoreCount: number;
   excludedBadOrDeadCount: number;
+  botBlockedReviewCount?: number;
+  reportingWindow?: ResolvedReportingWindow;
 }
 
 export interface RefDomainsTransformOutput {
   activeAndNewDomains: CleanRefDomainRecord[];
+  botBlockedReviewDomains: CleanRefDomainRecord[];
+  lostDomains: CleanRefDomainRecord[];
+  /** @deprecated Use `lostDomains` (kept as alias for backward compatibility). */
   lostDomains2025: CleanRefDomainRecord[];
+  reportingWindow: ResolvedReportingWindow;
   slide3Summary: Slide3BacklinkSummary;
 }
 
@@ -46,11 +65,120 @@ export interface TransformRefDomainsOptions {
   startBacklinks?: number | null;
   startRefDomains?: number | null;
   lastSeenFallback?: LastSeenFallbackMode;
+  reportingWindow?: ReportingWindow;
 }
 
-function isYear2025(dateStr: string | null): boolean {
-  if (!dateStr) return false;
-  return dateStr.startsWith(`${LOST_TARGET_YEAR}-`) || dateStr.includes(`${LOST_TARGET_YEAR}`);
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isValidIsoDate(val: string | null | undefined): val is string {
+  if (!val || !ISO_DATE_RE.test(val)) return false;
+  const parsed = new Date(`${val}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime());
+}
+
+function formatIsoDateUtc(d: Date): string {
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function subtractMonthsIso(isoDate: string, months: number): string {
+  const d = new Date(`${isoDate}T00:00:00Z`);
+  const origDay = d.getUTCDate();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() - months);
+  const lastDayOfTargetMonth = new Date(
+    Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)
+  ).getUTCDate();
+  d.setUTCDate(Math.min(origDay, lastDayOfTargetMonth));
+  return formatIsoDateUtc(d);
+}
+
+export function inferLatestTimestamp(rawRows: RawRefDomainRow[]): string {
+  let latest: string | null = null;
+  for (const row of rawRows) {
+    for (const candidate of [row.lostDate, row.lastSeen, row.firstSeen]) {
+      if (isValidIsoDate(candidate)) {
+        if (!latest || candidate > latest) {
+          latest = candidate;
+        }
+      }
+    }
+  }
+  return latest ?? formatIsoDateUtc(new Date());
+}
+
+export function resolveReportingWindow(
+  rawRows: RawRefDomainRow[],
+  window?: ReportingWindow
+): ResolvedReportingWindow {
+  const mode: ReportingWindowMode = window?.mode ?? 'auto';
+  const anchorEnd = isValidIsoDate(window?.endDate)
+    ? window!.endDate!
+    : inferLatestTimestamp(rawRows);
+
+  if (mode === 'custom') {
+    const endDate = anchorEnd;
+    const startDate = isValidIsoDate(window?.startDate)
+      ? window!.startDate!
+      : subtractMonthsIso(endDate, 12);
+    const orderedStart = startDate <= endDate ? startDate : endDate;
+    const orderedEnd = startDate <= endDate ? endDate : startDate;
+    return {
+      mode: 'custom',
+      startDate: orderedStart,
+      endDate: orderedEnd,
+      label: `${orderedStart} to ${orderedEnd}`,
+    };
+  }
+
+  if (mode === 'mom') {
+    const startDate = subtractMonthsIso(anchorEnd, 1);
+    return {
+      mode: 'mom',
+      startDate,
+      endDate: anchorEnd,
+      label: `MoM (${startDate} to ${anchorEnd})`,
+    };
+  }
+
+  if (mode === 'qoq') {
+    const startDate = subtractMonthsIso(anchorEnd, 3);
+    return {
+      mode: 'qoq',
+      startDate,
+      endDate: anchorEnd,
+      label: `QoQ (${startDate} to ${anchorEnd})`,
+    };
+  }
+
+  if (mode === 'yoy') {
+    const startDate = subtractMonthsIso(anchorEnd, 12);
+    return {
+      mode: 'yoy',
+      startDate,
+      endDate: anchorEnd,
+      label: `YoY (${startDate} to ${anchorEnd})`,
+    };
+  }
+
+  // auto mode: infer trailing 12-month active window ending on the latest CSV timestamp
+  const startDate = subtractMonthsIso(anchorEnd, 12);
+  return {
+    mode: 'auto',
+    startDate,
+    endDate: anchorEnd,
+    label: `Auto (${startDate} to ${anchorEnd})`,
+  };
+}
+
+export function isDateInReportingWindow(
+  dateStr: string | null,
+  window: ResolvedReportingWindow
+): boolean {
+  if (!isValidIsoDate(dateStr)) return false;
+  return dateStr >= window.startDate && dateStr <= window.endDate;
 }
 
 export function transformRefDomains(
@@ -59,15 +187,18 @@ export function transformRefDomains(
   crawlMap: Map<string, DomainCrawlResult>,
   baseline?: TransformRefDomainsOptions
 ): RefDomainsTransformOutput {
+  const resolvedWindow = resolveReportingWindow(rawRows, baseline?.reportingWindow);
+
   let excludedLowAscoreCount = 0;
   let excludedBadOrDeadCount = 0;
 
   const activeAndNewDomains: CleanRefDomainRecord[] = [];
-  const lostDomains2025: CleanRefDomainRecord[] = [];
+  const botBlockedReviewDomains: CleanRefDomainRecord[] = [];
+  const lostDomains: CleanRefDomainRecord[] = [];
   const lastSeenFallbackPool: Array<{
     record: CleanRefDomainRecord;
     isDead: boolean;
-    is2025: boolean;
+    inWindow: boolean;
   }> = [];
 
   for (const row of rawRows) {
@@ -77,7 +208,7 @@ export function transformRefDomains(
       continue;
     }
 
-    // Rule 2: Brand safety check (applies to both active and 2025 lost domains)
+    // Rule 2: Brand safety check (applies to active, bot-blocked, and lost domains)
     const staticReason = checkStaticBrandSafety(row.domain, row.category);
     if (staticReason) {
       excludedBadOrDeadCount++;
@@ -87,32 +218,53 @@ export function transformRefDomains(
     const isLostStatus = row.status.toLowerCase().includes('lost') || Boolean(row.lostDate);
     const effectiveLostDate = row.lostDate || (isLostStatus ? row.lastSeen : null);
 
-    // Route 2025 Lost Referring Domains
-    if (isLostStatus && isYear2025(effectiveLostDate)) {
-      lostDomains2025.push({
+    // Route Lost Referring Domains within the dynamic reporting window
+    if (isLostStatus && isDateInReportingWindow(effectiveLostDate, resolvedWindow)) {
+      lostDomains.push({
         domain: row.domain,
         ascore: row.ascore,
         backlinks: row.backlinks,
         firstSeen: row.firstSeen ?? '',
         lastSeen: effectiveLostDate ?? '',
-        status: 'Lost (2025)',
+        status: 'Lost',
         httpStatus: null,
         pageTitle: '',
       });
       continue;
     }
 
-    // Skip non-2025 lost domains
+    // Skip lost domains outside the active reporting window
     if (isLostStatus) continue;
 
-    // Rule 3: Active/New domains MUST pass live website crawl validation
+    // Rule 3: Active/New domains undergo 3-state brand-safety crawl classification
     const crawl = crawlMap.get(row.domain);
-    const isDeadOrUnreachable = !crawl || !crawl.isValidWebsite;
+    const classification = resolveCrawlClassification(crawl, row.ascore);
+
+    if (classification === 'bot_blocked_review') {
+      botBlockedReviewDomains.push({
+        domain: row.domain,
+        ascore: row.ascore,
+        backlinks: row.backlinks,
+        firstSeen: row.firstSeen ?? '',
+        lastSeen: row.lastSeen ?? '',
+        status: 'Bot-Blocked Review',
+        classification,
+        httpStatus: crawl?.httpStatus ?? null,
+        pageTitle: crawl?.pageTitle ?? '',
+        rejectionReason: crawl?.rejectionReason ?? 'HTTP 403/429 bot protection',
+        redirectChain: crawl?.redirectChain,
+      });
+      continue;
+    }
+
+    const isDeadOrUnreachable = classification !== 'verified_safe';
 
     if (row.lastSeen) {
+      const reasonLower = crawl?.rejectionReason?.toLowerCase() ?? '';
       const isParkedOrUnsafe =
-        crawl?.rejectionReason?.toLowerCase().includes('parked') ||
-        crawl?.rejectionReason?.toLowerCase().includes('unsafe');
+        reasonLower.includes('parked') ||
+        reasonLower.includes('affiliate') ||
+        reasonLower.includes('unsafe');
       if (!isParkedOrUnsafe) {
         lastSeenFallbackPool.push({
           record: {
@@ -121,12 +273,12 @@ export function transformRefDomains(
             backlinks: row.backlinks,
             firstSeen: row.firstSeen ?? '',
             lastSeen: row.lastSeen,
-            status: 'Lost (2025)',
+            status: 'Lost',
             httpStatus: null,
             pageTitle: '',
           },
           isDead: isDeadOrUnreachable,
-          is2025: isYear2025(row.lastSeen),
+          inWindow: isDateInReportingWindow(row.lastSeen, resolvedWindow),
         });
       }
     }
@@ -138,7 +290,7 @@ export function transformRefDomains(
 
     const isNew =
       row.status.toLowerCase().includes('new') ||
-      (row.firstSeen !== null && row.firstSeen >= '2025-01-01');
+      isDateInReportingWindow(row.firstSeen, resolvedWindow);
 
     activeAndNewDomains.push({
       domain: row.domain,
@@ -147,8 +299,10 @@ export function transformRefDomains(
       firstSeen: row.firstSeen ?? '',
       lastSeen: row.lastSeen ?? '',
       status: isNew ? 'New' : 'Active',
-      httpStatus: crawl.httpStatus,
-      pageTitle: crawl.pageTitle,
+      classification: 'verified_safe',
+      httpStatus: crawl?.httpStatus ?? null,
+      pageTitle: crawl?.pageTitle ?? '',
+      redirectChain: crawl?.redirectChain,
     });
   }
 
@@ -159,35 +313,34 @@ export function transformRefDomains(
     a.domain.localeCompare(b.domain);
 
   activeAndNewDomains.sort(sorter);
-  lostDomains2025.sort(sorter);
+  botBlockedReviewDomains.sort(sorter);
+  lostDomains.sort(sorter);
 
-  // Fallback option: push up to 3 domains from "Last seen" when no explicit Lost URLs are found (or when padding to 3)
+  // Fallback option: push up to 3 stale domains from "Last seen" when no explicit Lost URLs are found (or when padding to 3)
   const fallbackMode: LastSeenFallbackMode = baseline?.lastSeenFallback ?? 'when-empty';
   const shouldApplyFallback =
-    (fallbackMode === 'when-empty' && lostDomains2025.length === 0) ||
-    (fallbackMode === 'pad-to-3' && lostDomains2025.length < 3);
+    (fallbackMode === 'when-empty' && lostDomains.length === 0) ||
+    (fallbackMode === 'pad-to-3' && lostDomains.length < 3);
 
   if (shouldApplyFallback && lastSeenFallbackPool.length > 0) {
-    const existingLost = new Set(lostDomains2025.map((d) => d.domain));
+    const existingLost = new Set(lostDomains.map((d) => d.domain));
     const sortedCandidates = [...lastSeenFallbackPool]
       .filter((c) => !existingLost.has(c.record.domain))
       .sort((a, b) => {
-        // 1. Prefer 2025 Last Seen dates first
-        if (a.is2025 !== b.is2025) return a.is2025 ? -1 : 1;
-        // 2. Prefer unreachable/dead domains first
+        // 1. Prefer unreachable/dead domains first
         if (a.isDead !== b.isDead) return a.isDead ? -1 : 1;
-        // 3. Earliest Last Seen date (most stale = most likely lost)
+        // 2. Earliest Last Seen date (most stale = most likely lost)
         const dateCmp = a.record.lastSeen.localeCompare(b.record.lastSeen);
         if (dateCmp !== 0) return dateCmp;
-        // 4. Higher Authority Score
+        // 3. Higher Authority Score
         return b.record.ascore - a.record.ascore;
       });
 
-    const needed = Math.max(0, 3 - lostDomains2025.length);
+    const needed = Math.max(0, 3 - lostDomains.length);
     for (const candidate of sortedCandidates.slice(0, needed)) {
-      lostDomains2025.push(candidate.record);
+      lostDomains.push(candidate.record);
     }
-    lostDomains2025.sort(sorter);
+    lostDomains.sort(sorter);
   }
 
   const highAuthorityCount20to100 = activeAndNewDomains.filter(
@@ -205,9 +358,16 @@ export function transformRefDomains(
   const newCandidates = activeAndNewDomains.filter((d) => d.status === 'New');
   const topNewPool = newCandidates.length >= 3 ? newCandidates : activeAndNewDomains;
   const topNewReferringDomains = topNewPool.slice(0, 3).map((d) => d.domain);
-  const topLostReferringDomains2025 = lostDomains2025.slice(0, 3).map((d) => d.domain);
+  const topLostReferringDomains = lostDomains.slice(0, 3).map((d) => d.domain);
+
+  const periodPhrase = resolvedWindow.label;
 
   const progressAnalysisText = (() => {
+    const botNote =
+      botBlockedReviewDomains.length > 0
+        ? ` An additional ${botBlockedReviewDomains.length} high-authority domain${botBlockedReviewDomains.length === 1 ? '' : 's'} returned HTTP 403/429 bot protection and ${botBlockedReviewDomains.length === 1 ? 'was' : 'were'} routed to manual review.`
+        : '';
+
     if (startBacklinks !== null && startRefDomains !== null) {
       const blDelta = backlinksGain ?? 0;
       const rdDelta = refDomainsGain ?? 0;
@@ -221,8 +381,8 @@ export function transformRefDomains(
             : 'no net change in backlinks';
       const blSentence =
         blDelta === 0
-          ? `During the optimization period, total backlinks ${blVerb} at ${endBacklinks}, representing ${blChange}.`
-          : `During the optimization period, total backlinks ${blVerb} from ${startBacklinks} to ${endBacklinks}, representing ${blChange}.`;
+          ? `During the ${periodPhrase} reporting period, total backlinks ${blVerb} at ${endBacklinks}, representing ${blChange}.`
+          : `During the ${periodPhrase} reporting period, total backlinks ${blVerb} from ${startBacklinks} to ${endBacklinks}, representing ${blChange}.`;
 
       const rdVerb = rdDelta > 0 ? 'grew' : rdDelta < 0 ? 'declined' : 'remained stable';
       const rdChange =
@@ -236,15 +396,18 @@ export function transformRefDomains(
           ? `Referring domains ${rdVerb} at ${endRefDomains}, representing ${rdChange}.`
           : `Referring domains ${rdVerb} from ${startRefDomains} to ${endRefDomains}, representing ${rdChange}.`;
 
-      return `${blSentence} ${rdSentence} Notably, ${highAuthorityCount20to100} referring domains have an Authority Score between 20 and 100.`;
+      return `${blSentence} ${rdSentence} Notably, ${highAuthorityCount20to100} referring domains have an Authority Score between 20 and 100.${botNote}`;
     }
 
-    return `At project completion, ${propertyName} achieved ${endBacklinks} verified backlinks across ${endRefDomains} live, brand-safe referring domains (Authority Score > 6). Notably, ${highAuthorityCount20to100} referring domains have an Authority Score between 20 and 100.`;
+    return `For the ${periodPhrase} reporting period, ${propertyName} achieved ${endBacklinks} verified backlinks across ${endRefDomains} live, brand-safe referring domains (Authority Score > 6). Notably, ${highAuthorityCount20to100} referring domains have an Authority Score between 20 and 100.${botNote}`;
   })();
 
   return {
     activeAndNewDomains,
-    lostDomains2025,
+    botBlockedReviewDomains,
+    lostDomains,
+    lostDomains2025: lostDomains,
+    reportingWindow: resolvedWindow,
     slide3Summary: {
       propertyName,
       projectStartBacklinks: startBacklinks,
@@ -255,10 +418,13 @@ export function transformRefDomains(
       refDomainsGain,
       highAuthorityCount20to100,
       topNewReferringDomains,
-      topLostReferringDomains2025,
+      topLostReferringDomains2025: topLostReferringDomains,
+      topLostReferringDomains,
       progressAnalysisText,
       excludedLowAscoreCount,
       excludedBadOrDeadCount,
+      botBlockedReviewCount: botBlockedReviewDomains.length,
+      reportingWindow: resolvedWindow,
     },
   };
 }

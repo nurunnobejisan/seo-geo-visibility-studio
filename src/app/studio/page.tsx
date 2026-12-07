@@ -23,6 +23,7 @@ import {
 import type { Slide2KeywordSummary } from '@/tasks/semrush-positions/transformer';
 import type {
   LastSeenFallbackMode,
+  ReportingWindowMode,
   Slide3BacklinkSummary,
 } from '@/tasks/semrush-refdomains/transformer';
 import type { AiVisibilitySummary } from '@/tasks/ai-visibility/transformer';
@@ -36,7 +37,7 @@ import {
 } from '@/components/tasks/AiMediaInspector';
 import { KeywordRankDistributionBar } from '@/components/charts/ReportVisualizations';
 import { InteractiveReportView } from '@/components/report/InteractiveReportView';
-import { LastSeenFallbackModeSchema } from '@/lib/schemas';
+import { LastSeenFallbackModeSchema, ReportingWindowModeSchema } from '@/lib/schemas';
 import {
   classifySlideSlotFromText,
   compressImageForUpload,
@@ -121,6 +122,9 @@ export default function StudioPage() {
   const [startBacklinks, setStartBacklinks] = useState('');
   const [startRefDomains, setStartRefDomains] = useState('');
   const [lastSeenFallback, setLastSeenFallback] = useState<LastSeenFallbackMode>('when-empty');
+  const [reportingMode, setReportingMode] = useState<ReportingWindowMode>('auto');
+  const [reportingStartDate, setReportingStartDate] = useState('');
+  const [reportingEndDate, setReportingEndDate] = useState('');
   const [refResult, setRefResult] = useState<{
     outputFilename: string;
     fileBase64: string;
@@ -128,6 +132,9 @@ export default function StudioPage() {
   } | null>(null);
 
   // Step 3 state
+  const [aiMode, setAiMode] = useState<'upload' | 'live-probe'>('upload');
+  const [propertyDomain, setPropertyDomain] = useState<string>('');
+  const [probeLocation, setProbeLocation] = useState<string>('');
   const [aiFiles, setAiFiles] = useState<File[]>([]);
   const [aiPreviewItems, setAiPreviewItems] = useState<UploadedAiPreviewItem[]>([]);
   const [selectedSlideImages, setSelectedSlideImages] = useState<SlideImageAssignments>({
@@ -145,6 +152,17 @@ export default function StudioPage() {
     fileBase64: string;
     summary: AiVisibilitySummary;
   } | null>(null);
+
+  // Phase 3: CompSet (up to 4 competitors) & Agency White-Labeling state
+  const [compSet, setCompSet] = useState<Array<{ name: string; domain: string }>>([
+    { name: '', domain: '' },
+    { name: '', domain: '' },
+    { name: '', domain: '' },
+    { name: '', domain: '' },
+  ]);
+  const [agencyName, setAgencyName] = useState<string>('');
+  const [agencyColor, setAgencyColor] = useState<string>('#4E2D82');
+  const [agencyLogoUrl, setAgencyLogoUrl] = useState<string>('');
 
   // Step 4 & Global UI state
   const [deckLoading, setDeckLoading] = useState(false);
@@ -175,9 +193,37 @@ export default function StudioPage() {
     };
   }, [aiPreviewItems, selectedSlideImages]);
 
+  const activeCompSet = useMemo(
+    () =>
+      compSet
+        .map((c) => ({
+          name: c.name.trim(),
+          domain: c.domain.trim() || undefined,
+        }))
+        .filter((c) => c.name.length > 0)
+        .slice(0, 4),
+    [compSet]
+  );
+
+  const activeAgencyBranding = useMemo(() => {
+    const cleanName = agencyName.trim() || undefined;
+    const cleanColor = /^#?[0-9a-fA-F]{6}$/.test(agencyColor.trim())
+      ? agencyColor.trim()
+      : undefined;
+    const cleanLogo = agencyLogoUrl.trim() || undefined;
+    if (!cleanName && !cleanColor && !cleanLogo) return undefined;
+    return {
+      agencyName: cleanName,
+      primaryColor: cleanColor,
+      logoUrl: cleanLogo,
+    };
+  }, [agencyName, agencyColor, agencyLogoUrl]);
+
   const combinedPayload: FinalSeoGeoPayload = useMemo(
     () => ({
       propertyName: activePropertyName || 'Property Report',
+      ...(activeCompSet.length > 0 ? { compSet: activeCompSet } : {}),
+      ...(activeAgencyBranding ? { agencyBranding: activeAgencyBranding } : {}),
       rankBuckets: posResult?.summary.rankBuckets,
       topKeywords: posResult ? posResult.summary.topKeywords : [],
       backlinks: refResult
@@ -209,6 +255,8 @@ export default function StudioPage() {
             slide6Image: resolveSlideImage.slide6Image,
             shareOfVoice: aiResult.summary.shareOfVoice,
             top10CitedDomains: aiResult.summary.top10CitedDomains,
+            channelBreakdown: aiResult.summary.channelBreakdown,
+            compSetBenchmarks: aiResult.summary.compSetBenchmarks,
             topicScores: aiResult.summary.topicScores,
           }
         : {
@@ -224,7 +272,15 @@ export default function StudioPage() {
             topicScores: [],
           },
     }),
-    [activePropertyName, posResult, refResult, aiResult, resolveSlideImage]
+    [
+      activePropertyName,
+      activeCompSet,
+      activeAgencyBranding,
+      posResult,
+      refResult,
+      aiResult,
+      resolveSlideImage,
+    ]
   );
 
   useEffect(() => {
@@ -331,6 +387,16 @@ export default function StudioPage() {
       if (startBacklinks.trim()) fd.append('startBacklinks', startBacklinks.trim());
       if (startRefDomains.trim()) fd.append('startRefDomains', startRefDomains.trim());
       fd.append('lastSeenFallback', lastSeenFallback);
+      fd.append(
+        'reportingWindow',
+        JSON.stringify({
+          mode: reportingMode,
+          ...(reportingMode === 'custom' && reportingStartDate
+            ? { startDate: reportingStartDate }
+            : {}),
+          ...(reportingMode === 'custom' && reportingEndDate ? { endDate: reportingEndDate } : {}),
+        })
+      );
       const res = await fetch('/api/tasks/semrush-refdomains', { method: 'POST', body: fd });
       const data = await parseJsonResponseSafe<{
         outputFilename: string;
@@ -646,6 +712,56 @@ export default function StudioPage() {
     );
     setAiResult(data);
     setSuccessMsg(`Updated "${data.outputFilename}" with your verified Slides 4–6 metrics.`);
+  }
+
+  async function handleRunLiveGeoProbe() {
+    if (!activePropertyName) {
+      setError('Please enter a property name before running a Live 20-Query GEO Probe.');
+      return;
+    }
+    setAiLoading(true);
+    setAiStatusText('Running 20 hospitality prompts across configured AI search APIs...');
+    setAiProgressPct(30);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const res = await fetch('/api/tasks/ai-visibility', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'live-probe',
+          propertyName: activePropertyName,
+          ...(propertyDomain.trim() ? { propertyDomain: propertyDomain.trim() } : {}),
+          ...(probeLocation.trim() ? { location: probeLocation.trim() } : {}),
+          ...(activeCompSet.length > 0 ? { compSet: activeCompSet } : {}),
+        }),
+      });
+      const data = await parseJsonResponseSafe<
+        AiApiResponse & { providersUsed?: string[] }
+      >(res, 'Live 20-Query GEO Probe failed.');
+      setAiResult({
+        outputFilename: data.outputFilename,
+        fileBase64: data.fileBase64,
+        summary: data.summary,
+      });
+      if (data.warnings?.length) setWarnings(data.warnings);
+      const provText = data.providersUsed?.length ? data.providersUsed.join(', ') : 'AI Search';
+      setSuccessMsg(
+        `Live 20-Query Probe completed via ${provText} (Visibility: ${data.summary.visibilityScorePct}%, Mentions: ${data.summary.brandMentions}).`
+      );
+      addLog({
+        step: 'Step 03 • Live GEO Probe',
+        filename: data.outputFilename,
+        timestamp: new Date().toLocaleTimeString(),
+        detail: `${provText} • Visibility ${data.summary.visibilityScorePct}% • ${data.summary.brandMentions} mentions`,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Live 20-Query Probe failed.');
+    } finally {
+      setAiLoading(false);
+      setAiStatusText(null);
+      setAiProgressPct(null);
+    }
   }
 
   async function handleExportDeck() {
@@ -968,25 +1084,104 @@ export default function StudioPage() {
               />
 
               <div className="sm:col-span-2 xl:col-span-1">
-                <StudioDropzoneCard
-                  stepNumber="03"
-                  label="AI Visibility (GEO)"
-                  subtitle="Upload PDF or screenshots for crisp Slides 4, 5 & 6"
-                  accept=".pdf,image/*"
-                  multiple
-                  acceptLabel=".pdf .png .jpg"
-                  badgeClassName="bg-purple-50 text-purple-600 border border-purple-100"
-                  icon={<Globe className="h-7 w-7" />}
-                  required={false}
-                  file={aiFiles[0] ?? null}
-                  fileCount={aiFiles.length}
-                  loading={aiLoading}
-                  progressPct={aiProgressPct}
-                  statusText={aiStatusText}
-                  completedFilename={aiResult ? 'Slides 4–6 Visuals Ready' : undefined}
-                  onSelectFiles={(files) => processStep3Files(files, aiFiles.length > 0)}
-                  onClear={clearStep3Media}
-                />
+                <div className="mb-2 flex rounded-xl border border-slate-200 bg-slate-100 p-1 text-[11px] font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => setAiMode('upload')}
+                    className={`flex-1 rounded-lg px-2.5 py-1.5 transition ${
+                      aiMode === 'upload'
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    Upload CSV / PDF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAiMode('live-probe')}
+                    className={`flex-1 rounded-lg px-2.5 py-1.5 transition ${
+                      aiMode === 'live-probe'
+                        ? 'bg-slate-900 text-brand shadow-sm'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    Live 20-Query Probe
+                  </button>
+                </div>
+
+                {aiMode === 'upload' ? (
+                  <StudioDropzoneCard
+                    stepNumber="03"
+                    label="AI Visibility (GEO)"
+                    subtitle="Upload PDF, CSV, or screenshots for Slides 4, 5 & 6"
+                    accept=".pdf,.csv,.xlsx,.xls,image/*"
+                    multiple
+                    acceptLabel=".pdf .csv .png .jpg"
+                    badgeClassName="bg-purple-50 text-purple-600 border border-purple-100"
+                    icon={<Globe className="h-7 w-7" />}
+                    required={false}
+                    file={aiFiles[0] ?? null}
+                    fileCount={aiFiles.length}
+                    loading={aiLoading}
+                    progressPct={aiProgressPct}
+                    statusText={aiStatusText}
+                    completedFilename={aiResult ? 'Slides 4–6 Visuals Ready' : undefined}
+                    onSelectFiles={(files) => processStep3Files(files, aiFiles.length > 0)}
+                    onClear={clearStep3Media}
+                  />
+                ) : (
+                  <div className="flex h-[calc(100%-40px)] flex-col justify-between rounded-2xl border-2 border-dashed border-purple-200 bg-purple-50/40 p-4">
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <span className="rounded-lg border border-purple-200 bg-purple-100 px-2 py-0.5 font-display text-[11px] font-bold text-purple-800">
+                          STEP 03 • ZERO-CSV
+                        </span>
+                        <Sparkles className="h-4 w-4 text-purple-600" />
+                      </div>
+                      <h3 className="mt-2 font-display text-sm font-bold text-slate-900">
+                        Live 20-Query GEO Probe
+                      </h3>
+                      <p className="mt-1 text-[11px] text-slate-600">
+                        Queries OpenAI, Gemini &amp; Perplexity with 20 hospitality prompts, extracts
+                        cited URLs, and normalizes CompSet Share of Voice to 100%.
+                      </p>
+                      <div className="mt-3 space-y-2">
+                        <input
+                          type="text"
+                          value={propertyDomain}
+                          onChange={(e) => setPropertyDomain(e.target.value)}
+                          placeholder="Property domain (e.g. hilton.com)"
+                          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-brand focus:outline-none"
+                        />
+                        <input
+                          type="text"
+                          value={probeLocation}
+                          onChange={(e) => setProbeLocation(e.target.value)}
+                          placeholder="Market / City (optional, auto-inferred)"
+                          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-brand focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={aiLoading}
+                      onClick={handleRunLiveGeoProbe}
+                      className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 font-display text-xs font-bold text-brand transition hover:bg-slate-800 disabled:opacity-50"
+                    >
+                      {aiLoading ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          Probing AI Search APIs...
+                        </>
+                      ) : (
+                        <>
+                          <Globe className="h-4 w-4" />
+                          Run Live 20-Query Probe
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1018,14 +1213,30 @@ export default function StudioPage() {
                   </h3>
                 </div>
                 <span className="w-fit rounded-full border border-purple-200 bg-purple-50 px-2.5 py-0.5 text-[11px] font-semibold text-purple-700">
-                  ascore &gt; 6 • Fast Live Crawl
+                  ascore &gt; 6 • Redirect-Aware Crawl (8s)
                 </span>
               </div>
               <p className="mb-4 text-xs text-slate-500">
-                Optionally enter Project Start Backlinks and Referring Domains before uploading Step
-                02 to auto-calculate Slide 3 gains. Missing baselines stay blank.
+                Configure the Reporting Period (Auto infers from CSV timestamps) and optional
+                Project Start baselines before uploading Step 02.
               </p>
-              <div className="grid gap-3 md:grid-cols-3">
+              <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+                <select
+                  value={reportingMode}
+                  onChange={(e) => {
+                    const parsed = ReportingWindowModeSchema.safeParse(e.target.value);
+                    if (parsed.success) setReportingMode(parsed.data);
+                  }}
+                  aria-label="Reporting Period"
+                  title="Reporting Period"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-medium text-slate-800 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                >
+                  <option value="auto">Reporting Period: Auto (Infer from CSV)</option>
+                  <option value="mom">Reporting Period: MoM (Last 30 Days)</option>
+                  <option value="qoq">Reporting Period: QoQ (Last 90 Days)</option>
+                  <option value="yoy">Reporting Period: YoY (Last 12 Months)</option>
+                  <option value="custom">Reporting Period: Custom Range</option>
+                </select>
                 <input
                   type="number"
                   min={0}
@@ -1056,13 +1267,130 @@ export default function StudioPage() {
                   <option value="off">Lost: Explicit Lost status only</option>
                 </select>
               </div>
+              {reportingMode === 'custom' && (
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      Window Start Date
+                    </label>
+                    <input
+                      type="date"
+                      value={reportingStartDate}
+                      onChange={(e) => setReportingStartDate(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      Window End Date
+                    </label>
+                    <input
+                      type="date"
+                      value={reportingEndDate}
+                      onChange={(e) => setReportingEndDate(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                    />
+                  </div>
+                </div>
+              )}
               {refLoading && (
                 <div className="mt-3 flex items-center gap-2 rounded-xl border border-brand/30 bg-brand-50 px-3.5 py-2 text-xs font-medium text-slate-800">
                   <Loader2 className="h-4 w-4 shrink-0 animate-spin text-brand-dark" />
-                  Crawling candidate domains concurrently (3s timeout) to verify live HTML &amp;
-                  filter parked/spam domains...
+                  Crawling candidate domains concurrently (8s timeout, redirect-chain inspection) to
+                  verify live HTML &amp; classify bot-blocked press domains...
                 </div>
               )}
+            </div>
+
+            {/* CompSet Benchmarking & Agency White-Labeling Panel */}
+            <div className="mb-8 grid gap-5 rounded-2xl border-2 border-slate-200/80 bg-slate-50/70 p-4 sm:p-6 lg:grid-cols-2">
+              <div>
+                <div className="mb-2 flex items-center justify-between">
+                  <h3 className="font-display text-sm font-bold text-slate-900">
+                    CompSet Benchmarking (Up to 4 Competitors)
+                  </h3>
+                  <span className="rounded-full bg-purple-50 px-2.5 py-0.5 text-[10px] font-semibold text-purple-700">
+                    Slide 5 &amp; Live Probe
+                  </span>
+                </div>
+                <p className="mb-3 text-xs text-slate-500">
+                  Enter up to 4 competing hotels to track side-by-side Share of Voice &amp; Sentiment.
+                </p>
+                <div className="space-y-2">
+                  {compSet.map((row, idx) => (
+                    <div key={idx} className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={row.name}
+                        onChange={(e) => {
+                          const next = [...compSet];
+                          next[idx] = { ...row, name: e.target.value };
+                          setCompSet(next);
+                        }}
+                        placeholder={`Competitor ${idx + 1} Hotel Name`}
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-brand focus:outline-none"
+                      />
+                      <input
+                        type="text"
+                        value={row.domain}
+                        onChange={(e) => {
+                          const next = [...compSet];
+                          next[idx] = { ...row, domain: e.target.value };
+                          setCompSet(next);
+                        }}
+                        placeholder="Domain (optional)"
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-brand focus:outline-none"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-2 flex items-center justify-between">
+                  <h3 className="font-display text-sm font-bold text-slate-900">
+                    Agency White-Labeling
+                  </h3>
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                    PPTX &amp; Web Report Theme
+                  </span>
+                </div>
+                <p className="mb-3 text-xs text-slate-500">
+                  Customize the agency name, primary brand hex color, and logo URL applied across all slides.
+                </p>
+                <div className="space-y-2.5">
+                  <input
+                    type="text"
+                    value={agencyName}
+                    onChange={(e) => setAgencyName(e.target.value)}
+                    placeholder="Agency Name (e.g. Horizon Hospitality Digital)"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-brand focus:outline-none"
+                  />
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      aria-label="Primary Brand Color Picker"
+                      value={/^#[0-9a-fA-F]{6}$/.test(agencyColor) ? agencyColor : '#4E2D82'}
+                      onChange={(e) => setAgencyColor(e.target.value)}
+                      className="h-9 w-11 cursor-pointer rounded-lg border border-slate-200 bg-white p-1"
+                    />
+                    <input
+                      type="text"
+                      value={agencyColor}
+                      onChange={(e) => setAgencyColor(e.target.value)}
+                      placeholder="#4E2D82"
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-800 focus:border-brand focus:outline-none"
+                    />
+                  </div>
+                  <input
+                    type="url"
+                    value={agencyLogoUrl}
+                    onChange={(e) => setAgencyLogoUrl(e.target.value)}
+                    placeholder="Agency Logo URL or data:image/... (optional)"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-brand focus:outline-none"
+                  />
+                </div>
+              </div>
             </div>
 
             {/* Step 04 Dark Action Dock */}
@@ -1310,11 +1638,20 @@ export default function StudioPage() {
                         </div>
                         <div>
                           <span className="text-[11px] font-semibold text-rose-600">
-                            Top 3 Lost (2025)
+                            Top 3 Lost ({refResult.summary.reportingWindow?.label ?? 'Period'})
                           </span>
                           <p className="mt-0.5 truncate font-medium text-slate-700">
-                            {refResult.summary.topLostReferringDomains2025.join(', ') || 'None'}
+                            {(
+                              refResult.summary.topLostReferringDomains ??
+                              refResult.summary.topLostReferringDomains2025
+                            ).join(', ') || 'None'}
                           </p>
+                          {(refResult.summary.botBlockedReviewCount ?? 0) > 0 && (
+                            <p className="mt-1 text-[11px] font-medium text-amber-700">
+                              {refResult.summary.botBlockedReviewCount} bot-blocked domain(s) in
+                              Excel review tab
+                            </p>
+                          )}
                         </div>
                       </div>
                     </div>

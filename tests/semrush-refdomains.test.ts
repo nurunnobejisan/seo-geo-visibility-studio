@@ -2,8 +2,15 @@ import { describe, expect, it } from 'vitest';
 import ExcelJS from 'exceljs';
 import * as XLSX from 'xlsx';
 import { buildRefDomainsFilename } from '@/tasks/semrush-refdomains/filename';
-import { checkStaticBrandSafety, DomainCrawlResult } from '@/tasks/semrush-refdomains/crawler';
-import { transformRefDomains } from '@/tasks/semrush-refdomains/transformer';
+import {
+  checkStaticBrandSafety,
+  crawlAndValidateDomain,
+  DomainCrawlResult,
+} from '@/tasks/semrush-refdomains/crawler';
+import {
+  resolveReportingWindow,
+  transformRefDomains,
+} from '@/tasks/semrush-refdomains/transformer';
 import { runSemrushRefDomainsTask } from '@/tasks/semrush-refdomains';
 import { RawRefDomainRow } from '@/tasks/semrush-refdomains/parser';
 
@@ -199,7 +206,7 @@ describe('Step 2: Semrush Referring Domains Pipeline', () => {
 
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(res.xlsxBuffer as unknown as ArrayBuffer);
-    expect(wb.worksheets.map((w) => w.name)).toEqual(['Referring Domains']);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['Referring Domains', 'Bot-Blocked Review']);
     const sheet = wb.worksheets[0];
     expect(sheet).toBeDefined();
     const headerRow = sheet?.getRow(1).values as unknown[];
@@ -274,5 +281,210 @@ describe('Step 2: Semrush Referring Domains Pipeline', () => {
       'stale-2025-a.org',
       'stale-2025-b.org',
     ]);
+  });
+
+  it('infers dynamic reporting windows in auto, mom, qoq, yoy, and custom modes without hardcoded 2025', () => {
+    const rawRows: RawRefDomainRow[] = [
+      {
+        domain: 'recent-press.com',
+        ascore: 68,
+        backlinks: 4,
+        firstSeen: '2026-08-10',
+        lastSeen: '2026-09-15',
+        lostDate: null,
+        status: 'Active',
+        category: 'News',
+      },
+      {
+        domain: 'lost-recent-mom.org',
+        ascore: 42,
+        backlinks: 2,
+        firstSeen: '2025-02-01',
+        lastSeen: '2026-09-01',
+        lostDate: '2026-09-01',
+        status: 'Lost',
+        category: '',
+      },
+      {
+        domain: 'lost-two-months-ago.org',
+        ascore: 50,
+        backlinks: 3,
+        firstSeen: '2025-01-01',
+        lastSeen: '2026-07-10',
+        lostDate: '2026-07-10',
+        status: 'Lost',
+        category: '',
+      },
+      {
+        domain: 'lost-way-back-2024.org',
+        ascore: 55,
+        backlinks: 2,
+        firstSeen: '2022-01-01',
+        lastSeen: '2024-06-01',
+        lostDate: '2024-06-01',
+        status: 'Lost',
+        category: '',
+      },
+    ];
+
+    const crawlMap = new Map<string, DomainCrawlResult>([
+      [
+        'recent-press.com',
+        {
+          domain: 'recent-press.com',
+          classification: 'verified_safe',
+          isValidWebsite: true,
+          httpStatus: 200,
+          pageTitle: 'Recent Press',
+          rejectionReason: null,
+        },
+      ],
+    ]);
+
+    // Auto mode infers latest CSV timestamp (2026-09-15) -> trailing 12m (2025-09-15 to 2026-09-15)
+    const autoWindow = resolveReportingWindow(rawRows, { mode: 'auto' });
+    expect(autoWindow.endDate).toBe('2026-09-15');
+    expect(autoWindow.startDate).toBe('2025-09-15');
+    const autoRes = transformRefDomains('Grand Hotel', rawRows, crawlMap, {
+      reportingWindow: { mode: 'auto' },
+    });
+    expect(autoRes.lostDomains.map((d) => d.domain)).toEqual([
+      'lost-two-months-ago.org',
+      'lost-recent-mom.org',
+    ]);
+    expect(autoRes.slide3Summary.progressAnalysisText).toContain('Auto (2025-09-15 to 2026-09-15)');
+
+    // MoM mode (2026-08-15 to 2026-09-15) -> only includes lost-recent-mom.org
+    const momRes = transformRefDomains('Grand Hotel', rawRows, crawlMap, {
+      reportingWindow: { mode: 'mom' },
+      lastSeenFallback: 'off',
+    });
+    expect(momRes.lostDomains.map((d) => d.domain)).toEqual(['lost-recent-mom.org']);
+    expect(momRes.slide3Summary.reportingWindow?.mode).toBe('mom');
+
+    // Custom window targeting 2024 -> isolates only lost-way-back-2024.org
+    const customRes = transformRefDomains('Grand Hotel', rawRows, crawlMap, {
+      reportingWindow: { mode: 'custom', startDate: '2024-01-01', endDate: '2024-12-31' },
+      lastSeenFallback: 'off',
+    });
+    expect(customRes.lostDomains.map((d) => d.domain)).toEqual(['lost-way-back-2024.org']);
+  });
+
+  it('catches 301/302 redirect chains and meta-refresh redirects to parked or affiliate pages', async () => {
+    // 1. 301 -> 302 -> sedoparking.com
+    const fetchRedirectParked: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url === 'https://sneaky-hotel-blog.com') {
+        return new Response(null, {
+          status: 301,
+          headers: { location: 'https://intermediate-hop.com/go' },
+        });
+      }
+      if (url === 'https://intermediate-hop.com/go') {
+        return new Response(null, {
+          status: 302,
+          headers: { location: 'https://sedoparking.com/buy-this' },
+        });
+      }
+      return new Response('<html><title>OK</title></html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html' },
+      });
+    };
+
+    const res1 = await crawlAndValidateDomain('sneaky-hotel-blog.com', {
+      fetchImpl: fetchRedirectParked,
+      ascore: 40,
+    });
+    expect(res1.classification).toBe('unsafe_or_dead');
+    expect(res1.isValidWebsite).toBe(false);
+    expect(res1.rejectionReason).toMatch(/parked|affiliate/i);
+    expect(res1.redirectChain).toContain('https://sedoparking.com/buy-this');
+
+    // 2. HTML <meta http-equiv="refresh"> -> parked page
+    const fetchMetaRefresh: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url === 'https://meta-hop-site.org') {
+        return new Response(
+          '<html><head><meta http-equiv="refresh" content="0; url=https://landing-target.org/offer"></head></html>',
+          { status: 200, headers: { 'content-type': 'text/html' } }
+        );
+      }
+      return new Response(
+        '<html><head><title>For Sale</title></head><body>This domain is for sale!</body></html>',
+        { status: 200, headers: { 'content-type': 'text/html' } }
+      );
+    };
+
+    const res2 = await crawlAndValidateDomain('meta-hop-site.org', {
+      fetchImpl: fetchMetaRefresh,
+      ascore: 35,
+    });
+    expect(res2.classification).toBe('unsafe_or_dead');
+    expect(res2.isValidWebsite).toBe(false);
+    expect(res2.rejectionReason).toMatch(/for-sale|parked/i);
+    expect(res2.redirectChain).toEqual([
+      'https://meta-hop-site.org',
+      'https://landing-target.org/offer',
+    ]);
+  });
+
+  it('classifies HTTP 403/429 on high-authority press domains as bot_blocked_review and writes Bot-Blocked Review tab', async () => {
+    const fetch403: typeof fetch = async () =>
+      new Response('Forbidden', { status: 403, headers: { 'content-type': 'text/html' } });
+
+    const highAuth = await crawlAndValidateDomain('forbes-hospitality.com', {
+      fetchImpl: fetch403,
+      ascore: 82,
+    });
+    expect(highAuth.classification).toBe('bot_blocked_review');
+    expect(highAuth.httpStatus).toBe(403);
+
+    const lowAuth = await crawlAndValidateDomain('tiny-blog-403.com', {
+      fetchImpl: fetch403,
+      ascore: 12,
+    });
+    expect(lowAuth.classification).toBe('unsafe_or_dead');
+
+    // End-to-end workbook check
+    const buffer = buildXlsxBuffer([
+      ['Domain', 'Domain ascore', 'Backlinks', 'First seen', 'Last seen', 'Status'],
+      ['visitdetroit.com', 62, 6, '2026-03-01', '2026-10-10', 'New'],
+      ['condenast-traveler.com', 88, 3, '2026-04-01', '2026-10-12', 'Active'],
+      ['small-blocked.net', 10, 1, '2026-02-01', '2026-10-01', 'Active'],
+    ]);
+
+    const res = await runSemrushRefDomainsTask({
+      propertyName: 'The Grand Hotel',
+      fileBuffer: buffer,
+      originalFilename: 'refdomains.xlsx',
+      validator: async (domain, opts) => {
+        if (domain === 'visitdetroit.com') {
+          return {
+            domain,
+            classification: 'verified_safe',
+            isValidWebsite: true,
+            httpStatus: 200,
+            pageTitle: 'Visit Detroit',
+            rejectionReason: null,
+          };
+        }
+        return crawlAndValidateDomain(domain, { ...opts, fetchImpl: fetch403 });
+      },
+    });
+
+    expect(res.summary.projectEndRefDomains).toBe(1);
+    expect(res.summary.botBlockedReviewCount).toBe(1);
+    expect(res.summary.excludedBadOrDeadCount).toBe(1);
+
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(res.xlsxBuffer as unknown as ArrayBuffer);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['Referring Domains', 'Bot-Blocked Review']);
+    const reviewSheet = wb.getWorksheet('Bot-Blocked Review');
+    expect(reviewSheet?.rowCount).toBe(2);
+    const reviewRow = reviewSheet?.getRow(2).values as unknown[];
+    expect(reviewRow[1]).toBe(88);
+    expect(reviewRow[2]).toBe('condenast-traveler.com');
+    expect(reviewRow[4]).toBe(403);
   });
 });

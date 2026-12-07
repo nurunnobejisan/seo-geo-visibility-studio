@@ -1,4 +1,10 @@
+import {
+  ChannelCitationBreakdown,
+  HospitalityChannel,
+  summarizeChannelCitations,
+} from '@/lib/hospitality-classifier';
 import { AiVisibilityParseResult, RawCompetitorMention } from './parser';
+import type { CompSetBenchmarkRow } from './providers/types';
 
 export interface ShareOfVoiceEntry {
   hotelName: string;
@@ -9,12 +15,19 @@ export interface ShareOfVoiceEntry {
 
 export interface AiVisibilitySummary {
   propertyName: string;
+  propertyDomain?: string;
   visibilityScorePct: number; // Target > 30%
   brandSentimentScore: number | null; // 0–100; 50 = neutral factual
   brandMentions: number;
   pagesCited: number;
   shareOfVoice: ShareOfVoiceEntry[];
-  top10CitedDomains: Array<{ domain: string; citations: number }>;
+  top10CitedDomains: Array<{
+    domain: string;
+    citations: number;
+    channel?: HospitalityChannel;
+  }>;
+  channelBreakdown?: ChannelCitationBreakdown;
+  compSetBenchmarks?: CompSetBenchmarkRow[];
   topicScores: Array<{ topic: string; visibilityPct: number }>;
   platformBreakdown: Array<{ platform: string; visibilityPct: number; mentions: number }>;
 }
@@ -59,7 +72,8 @@ export function normalizeShareOfVoice(entries: RawCompetitorMention[]): ShareOfV
 
 export function transformAiVisibility(
   propertyName: string,
-  parsed: AiVisibilityParseResult
+  parsed: AiVisibilityParseResult,
+  propertyDomain?: string
 ): AiVisibilitySummary {
   const { promptRows, competitorMentions, explicitCitedDomains, explicitTopics } = parsed;
 
@@ -109,10 +123,24 @@ export function transformAiVisibility(
       });
     });
   }
-  const top10CitedDomains = Array.from(domainCounts.entries())
+  const allCitedDomains = Array.from(domainCounts.entries())
     .map(([domain, citations]) => ({ domain, citations }))
-    .sort((a, b) => b.citations - a.citations || a.domain.localeCompare(b.domain))
-    .slice(0, 10);
+    .sort((a, b) => b.citations - a.citations || a.domain.localeCompare(b.domain));
+
+  const channelBreakdown = summarizeChannelCitations(allCitedDomains, {
+    propertyName,
+    propertyDomain,
+  });
+
+  const channelLookup = new Map(
+    channelBreakdown.taggedDomains.map((d) => [d.domain, d.channel])
+  );
+
+  const top10CitedDomains = allCitedDomains.slice(0, 10).map((d) => ({
+    domain: d.domain,
+    citations: d.citations,
+    channel: channelLookup.get(d.domain),
+  }));
 
   // 6. Topic Visibility Breakdown
   let topicScores: Array<{ topic: string; visibilityPct: number }> = [];
@@ -151,12 +179,14 @@ export function transformAiVisibility(
 
   return {
     propertyName,
+    ...(propertyDomain ? { propertyDomain } : {}),
     visibilityScorePct,
     brandSentimentScore,
     brandMentions,
     pagesCited,
     shareOfVoice,
     top10CitedDomains,
+    channelBreakdown,
     topicScores,
     platformBreakdown,
   };

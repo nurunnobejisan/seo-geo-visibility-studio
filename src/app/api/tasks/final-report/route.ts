@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { saveReportSnapshot, slugifyPropertyName } from '@/db/snapshots';
 import { FinalSeoGeoPayloadSchema, formatZodError } from '@/lib/schemas';
 import { runFinalReportTask } from '@/tasks/final-report';
 
@@ -16,6 +17,20 @@ export async function POST(req: NextRequest) {
     }
 
     const result = await runFinalReportTask({ payload: parsed.data });
+
+    // Persist report snapshot for MoM historical trend tracking (non-blocking on read-only FS)
+    try {
+      const reportDate =
+        parsed.data.backlinks.reportingWindow?.endDate ||
+        new Date().toISOString().slice(0, 10);
+      await saveReportSnapshot({
+        propertySlug: slugifyPropertyName(parsed.data.propertyName),
+        reportDate,
+        payload: parsed.data,
+      });
+    } catch {
+      // Ignore persistence errors on ephemeral/read-only environments
+    }
 
     return new NextResponse(new Uint8Array(result.pptxBuffer), {
       status: 200,

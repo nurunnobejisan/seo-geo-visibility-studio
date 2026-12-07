@@ -70,7 +70,7 @@ export function parseSemrushRefDomains(buffer: Buffer, filename: string): ParseR
   }
   if (lastSeenCol === undefined && lostDateCol === undefined) {
     warnings.push(
-      'Date columns ("Last seen" / "Lost") were not found; 2025 lost domain detection may be incomplete.'
+      'Date columns ("Last seen" / "Lost") were not found; lost domain detection for the reporting window may be incomplete.'
     );
   }
 

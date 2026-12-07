@@ -122,8 +122,8 @@ export function RefDomainsTaskRow({
             </h3>
           </div>
           <p className="text-xs text-slate-500">
-            Filters <code className="rounded bg-slate-100 px-1">ascore &gt; 6</code>, isolates 2025
-            Lost Domains, verifies live HTML &amp; brand safety, and computes Slide 3 KPIs.
+            Filters <code className="rounded bg-slate-100 px-1">ascore &gt; 6</code>, isolates
+            in-window Lost Domains, verifies live HTML &amp; redirect brand safety, and computes Slide 3 KPIs.
           </p>
         </div>
 
