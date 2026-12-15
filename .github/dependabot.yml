@@ -24,15 +24,9 @@ updates:
           - postcss
           - autoprefixer
     ignore:
-      # The pipeline imports Next 14 internals (app router handlers, next lint).
-      # Major upgrades need a migration branch of their own, not a grouped bump.
-      - dependency-name: next
-        update-types: ['version-update:semver-major']
-      - dependency-name: eslint-config-next
-        update-types: ['version-update:semver-major']
-      - dependency-name: react
-        update-types: ['version-update:semver-major']
-      - dependency-name: react-dom
+      # This app pins Next 14 + React 18 APIs (app router handlers, `next lint`).
+      # Major upgrades are migrations, not grouped bumps, so they get their own branch.
+      - dependency-name: '*'
         update-types: ['version-update:semver-major']
 
   - package-ecosystem: github-actions
