@@ -23,6 +23,17 @@ updates:
           - tailwindcss
           - postcss
           - autoprefixer
+    ignore:
+      # The pipeline imports Next 14 internals (app router handlers, next lint).
+      # Major upgrades need a migration branch of their own, not a grouped bump.
+      - dependency-name: next
+        update-types: ['version-update:semver-major']
+      - dependency-name: eslint-config-next
+        update-types: ['version-update:semver-major']
+      - dependency-name: react
+        update-types: ['version-update:semver-major']
+      - dependency-name: react-dom
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: github-actions
     directory: '/'
