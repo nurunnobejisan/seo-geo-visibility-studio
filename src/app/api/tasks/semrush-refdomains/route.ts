@@ -10,7 +10,8 @@ function parseOptionalInt(val: FormDataEntryValue | null): number | null {
   const s = String(val).trim();
   if (!s) return null;
   const n = Number(s);
-  return Number.isFinite(n) ? n : null;
+  // Baseline backlink/ref-domain counts cannot be negative.
+  return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
 function parseFallbackMode(val: FormDataEntryValue | null): LastSeenFallbackMode {

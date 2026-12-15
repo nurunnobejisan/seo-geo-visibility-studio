@@ -6,6 +6,7 @@ import {
   parseCleanNumber,
 } from '../shared/workbookParser';
 import { cleanDomain } from '../semrush-refdomains/parser';
+import { matchesPropertyName } from '@/lib/property-name-match';
 
 export interface RawAiPromptRow {
   prompt: string;
@@ -165,7 +166,7 @@ export function parseAiVisibilityWorkbook(
         const isClient =
           clientIdx !== -1
             ? parseBooleanFlag(row[clientIdx])
-            : hotelName.toLowerCase().includes(propertyName.toLowerCase().split(' ')[0] || '');
+            : matchesPropertyName(hotelName, propertyName);
         competitorMentions.push({ hotelName, mentions, isClient });
       }
       continue;

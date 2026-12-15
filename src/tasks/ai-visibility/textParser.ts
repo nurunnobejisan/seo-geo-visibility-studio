@@ -1,4 +1,5 @@
 import { cleanDomain } from '../semrush-refdomains/parser';
+import { matchesPropertyName } from '@/lib/property-name-match';
 import { AiVisibilitySummary, normalizeShareOfVoice, ShareOfVoiceEntry } from './transformer';
 
 export interface TextParseOutput {
@@ -64,15 +65,22 @@ function extractKpiNearLine(
 }
 
 function isPropertyMatch(candidateName: string, propertyName: string): boolean {
-  const propTokens = propertyName
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((w) => w.length >= 4);
-  const lower = candidateName.toLowerCase();
-  if (propTokens.length === 0) return false;
-  const matches = propTokens.filter((t) => lower.includes(t));
-  return matches.length >= Math.min(2, propTokens.length);
+  return matchesPropertyName(candidateName, propertyName);
 }
+
+// Common top-level and second-level endings, including multi-part ccTLDs (co.uk, com.au).
+const DOMAIN_TLDS = [
+  'com', 'org', 'net', 'edu', 'gov', 'io', 'co', 'travel', 'info', 'us', 'ai', 'biz',
+  'uk', 'ca', 'au', 'de', 'fr', 'es', 'it', 'nl', 'ie', 'ch', 'at', 'be', 'se', 'no',
+  'dk', 'fi', 'pt', 'gr', 'pl', 'cz', 'ro', 'ru', 'tr', 'in', 'sg', 'hk', 'jp', 'kr',
+  'br', 'mx', 'ar', 'cl', 'za', 'nz', 'ae', 'sa', 'ph', 'my', 'th', 'id', 'vn', 'cn',
+  'tw', 'il', 'eg', 'ma', 'ke', 'ng',
+];
+
+const DOMAIN_LINE_REGEX = new RegExp(
+  `(?:https?:\\/\\/)?(?:www\\.)?((?:[a-z0-9-]+\\.)+(?:${DOMAIN_TLDS.join('|')})(?:\\.[a-z]{2})?)(?=\\b|\\/|$)`,
+  'gi'
+);
 
 /**
  * Deterministically parses AI Visibility KPIs, Share of Voice, Cited Domains,
@@ -145,13 +153,11 @@ export function parseAiVisibilityText(
 
   // 5. Cited Domains (domain + optional count on same line)
   const domainCounts = new Map<string, number>();
-  const domainLineRegex =
-    /(?:https?:\/\/)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|edu|gov|io|co|travel|info|us|ai|biz))(?:\b|\/)/gi;
 
   for (const line of lines) {
     let match: RegExpExecArray | null;
-    domainLineRegex.lastIndex = 0;
-    while ((match = domainLineRegex.exec(line)) !== null) {
+    DOMAIN_LINE_REGEX.lastIndex = 0;
+    while ((match = DOMAIN_LINE_REGEX.exec(line)) !== null) {
       const rawDom = match[1];
       if (!rawDom) continue;
       const dom = cleanDomain(rawDom);

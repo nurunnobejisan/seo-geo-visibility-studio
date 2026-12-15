@@ -51,6 +51,14 @@ export const BAD_DOMAIN_KEYWORDS = [
   'seo-link-farm', 'pbn-', 'buy-backlinks', 'link-directory-spam',
 ];
 
+/**
+ * Keywords that also appear inside legitimate words ("crack" in "crackle.com" or
+ * "crackerbarrel.com"), so they are matched as whole words (or hyphenated terms) only.
+ */
+export const BOUNDARY_KEYWORD_PATTERNS: Record<string, RegExp> = {
+  crack: /(?:^|[^a-z0-9])cracks?(?:ed)?(?:[^a-z0-9]|$)/i,
+};
+
 export const BAD_TLDS = ['.tk', '.ml', '.ga', '.cf', '.gq', '.xyz', '.top', '.click', '.loan'];
 
 export const PARKED_HTML_SIGNATURES = [

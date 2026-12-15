@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { saveReportSnapshot, slugifyPropertyName } from '@/db/snapshots';
+import { buildAttachmentContentDisposition } from '@/lib/downloadHeaders';
 import { FinalSeoGeoPayloadSchema, formatZodError } from '@/lib/schemas';
 import { runFinalReportTask } from '@/tasks/final-report';
 
@@ -37,7 +38,7 @@ export async function POST(req: NextRequest) {
       headers: {
         'Content-Type':
           'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-        'Content-Disposition': `attachment; filename="${result.outputFilename}"`,
+        'Content-Disposition': buildAttachmentContentDisposition(result.outputFilename),
         'X-Output-Filename': result.outputFilename,
       },
     });

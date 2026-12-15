@@ -3,6 +3,7 @@ import {
   AFFILIATE_URL_PATTERNS,
   BAD_DOMAIN_KEYWORDS,
   BAD_TLDS,
+  BOUNDARY_KEYWORD_PATTERNS,
   CRAWL_TIMEOUT_MS,
   HIGH_AUTHORITY_MIN,
   MAX_REDIRECT_HOPS,
@@ -65,6 +66,14 @@ export function checkStaticBrandSafety(domain: string, category = ''): string | 
   }
 
   for (const kw of BAD_DOMAIN_KEYWORDS) {
+    const boundaryPattern = BOUNDARY_KEYWORD_PATTERNS[kw];
+    if (boundaryPattern) {
+      // Avoid false positives on real words such as "crackle.com" or "crackerbarrel.com".
+      if (boundaryPattern.test(lower)) {
+        return `Blocked brand-safety keyword (${kw})`;
+      }
+      continue;
+    }
     if (lower.includes(kw)) {
       return `Blocked brand-safety keyword (${kw})`;
     }

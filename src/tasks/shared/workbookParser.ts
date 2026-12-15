@@ -5,27 +5,88 @@ import * as XLSX from 'xlsx';
  */
 export function normalizeHeader(h: unknown): string {
   return String(h ?? '')
+    .replace(/^\uFEFF/, '') // Excel/CSV exports sometimes keep a UTF-8 BOM on the first header
     .trim()
     .toLowerCase()
     .replace(/[_-]+/g, ' ')
     .replace(/\s+/g, ' ');
 }
 
+const MS_PER_DAY = 86_400_000;
+
+/** Builds a YYYY-MM-DD string only when year/month/day form a real calendar date. */
+export function toIsoDateString(year: number, month: number, day: number): string | null {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return null;
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return date.toISOString().slice(0, 10);
+}
+
+const ISO_DATE_RE = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T\s].*)?$/;
+const DMY_DATE_RE = /^(\d{1,2})([./-])(\d{1,2})\2(\d{4})$/;
+
 /**
- * Parses Excel serial dates or string dates into YYYY-MM-DD, returning null when missing.
+ * Parses Excel serial dates or string dates into YYYY-MM-DD.
+ * Accepts ISO timestamps plus European day-first exports ("15/01/2024", "15.01.2024"),
+ * which `new Date()` otherwise rejects or silently month-swaps. Returns the original
+ * trimmed text when the value cannot be read as a date, and null when empty.
  */
 export function parseExcelDate(val: unknown): string | null {
   if (val === null || val === undefined || val === '') return null;
-  if (typeof val === 'number' && val > 20000 && val < 90000) {
-    const utcDays = Math.floor(val - 25569);
-    const date = new Date(utcDays * 86400 * 1000);
-    return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
+  if (val instanceof Date) {
+    if (Number.isNaN(val.getTime())) return null;
+    return toIsoDateString(val.getUTCFullYear(), val.getUTCMonth() + 1, val.getUTCDate());
   }
+  if (typeof val === 'number') {
+    if (val > 20000 && val < 90000) {
+      const utcDays = Math.floor(val - 25569);
+      const date = new Date(utcDays * MS_PER_DAY);
+      return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
+    }
+    return String(val);
+  }
+
   const str = String(val).trim();
   if (!str) return null;
+
+  const isoMatch = str.match(ISO_DATE_RE);
+  if (isoMatch) {
+    return (
+      toIsoDateString(Number(isoMatch[1]), Number(isoMatch[2]), Number(isoMatch[3])) ??
+      str
+    );
+  }
+
+  const dmyMatch = str.match(DMY_DATE_RE);
+  if (dmyMatch) {
+    const first = Number(dmyMatch[1]);
+    const second = Number(dmyMatch[3]);
+    const year = Number(dmyMatch[4]);
+    const separator = dmyMatch[2];
+
+    // Day-first when unambiguous (day > 12) or when a dot separator is used (European style).
+    if (first > 12 || (separator === '.' && second <= 12)) {
+      return toIsoDateString(year, second, first) ?? str;
+    }
+    if (second > 12) {
+      return toIsoDateString(year, first, second) ?? str;
+    }
+  }
+
   const parsed = new Date(str);
   if (!Number.isNaN(parsed.getTime())) {
-    return parsed.toISOString().slice(0, 10);
+    // Date-only strings parse as local midnight, so read local fields to avoid
+    // shifting a day on servers east or west of UTC.
+    return (
+      toIsoDateString(parsed.getFullYear(), parsed.getMonth() + 1, parsed.getDate()) ?? str
+    );
   }
   return str;
 }
