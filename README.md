@@ -2,6 +2,10 @@
 
 A 4-step hospitality SEO & Generative Engine Optimization (GEO) reporting platform that transforms raw Semrush and AI Visibility exports into standardized multi-tab Excel deliverables and a 6-slide executive PowerPoint + interactive web report.
 
+**Live App:** [https://seo-geo-visibility-studio.vercel.app](https://seo-geo-visibility-studio.vercel.app)
+
+**License:** MIT (see [LICENSE](LICENSE)).
+
 ## 4-Step Pipeline Architecture
 
 1. **Step 1 — Organic Positions (`src/tasks/semrush-positions/`)**

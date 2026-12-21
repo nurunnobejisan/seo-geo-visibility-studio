@@ -1,8 +1,9 @@
 {
   "name": "seo-geo-visibility-studio",
   "version": "1.0.0",
-  "private": true,
+  "license": "MIT",
   "description": "4-Step Hospitality SEO & AI Visibility (GEO) Pipeline, Excel Cleaner, Brand-Safety Crawler, and 6-Slide Executive Report Studio",
+  "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
